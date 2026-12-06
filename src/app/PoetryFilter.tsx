@@ -72,6 +72,9 @@ function ScrollablePoetryContent({ poetry }: { poetry: Poetry }) {
 
 
 
+const toUrduDigits = (n: number) =>
+  String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+
 type Props = {
   data: Poetry[];
   tags: string[];
@@ -89,6 +92,7 @@ export default function PoetryFilter({ data, tags }: Props) {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   const handleCopy = (poetry: Poetry) => {
     const stanzaSize = poetry.stanzaSize ?? (poetry.type === 'NAZM' ? 0 : 2);
@@ -114,7 +118,14 @@ export default function PoetryFilter({ data, tags }: Props) {
     ? data.filter((item) => item.type === selectedTag)
     : data;
 
-  const getTagColor = (tag: string) => {
+  // When the category changes, stay on the poem being read if it exists in the
+  // new list; otherwise start from the first poem of that category.
+  const initialSlide = Math.max(
+    0,
+    filteredData.findIndex((item) => item.id === activeId)
+  );
+
+  const getTagColor =(tag: string) => {
     switch (tag) {
       case 'GHAZAL': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
       case 'NAZM': return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200';
@@ -133,9 +144,66 @@ export default function PoetryFilter({ data, tags }: Props) {
   };
 
   return (
-    <div className="w-full flex-1 flex flex-col items-center min-h-0 relative">
-      {/* Top Bar */}
-      <div className="w-full h-14 sm:h-16 bg-white dark:bg-[#1a1a1a] border-b border-[var(--border)] shadow-sm shrink-0 z-50 relative">
+    <div className="w-full flex-1 flex flex-col lg:flex-row items-center lg:items-stretch min-h-0 relative">
+      {/* Sidebar (widescreen): sits on the right in RTL */}
+      <aside className="hidden lg:flex flex-col w-64 xl:w-72 shrink-0 border-e border-[var(--border)] px-8 py-12">
+        <header>
+          <h1 className="urdu-title m-0 !text-[1.7rem] leading-[2.2] text-[var(--foreground)]">
+            کچھ اشعار اسامہ کے
+          </h1>
+          <div className="mt-4 h-px w-8 bg-[var(--primary)] opacity-70"></div>
+        </header>
+
+        {tags.length > 0 && (
+          <nav className="mt-10 flex flex-col gap-1" aria-label="اصناف">
+            {[{ key: null as string | null, label: 'تمام', count: data.length },
+              ...tags.map((tag) => ({
+                key: tag as string | null,
+                label: getUrduTagName(tag),
+                count: data.filter((item) => item.type === tag).length,
+              }))].map(({ key, label, count }) => {
+              const isActive = selectedTag === key;
+              return (
+                <button
+                  key={key ?? 'all'}
+                  onClick={() => setSelectedTag(key)}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`group flex items-center gap-3 py-1 text-start transition-colors ${
+                    isActive
+                      ? 'text-[var(--foreground)]'
+                      : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
+                      isActive
+                        ? 'bg-[var(--primary)]'
+                        : 'bg-transparent group-hover:bg-[var(--border)]'
+                    }`}
+                  ></span>
+                  <span className="urdu-title !text-[1.15rem] leading-[2.2]">{label}</span>
+                  <span className="ms-auto text-xs tabular-nums text-[var(--muted)] opacity-70">
+                    {toUrduDigits(count)}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        <a
+          href="https://pay.usamagulzar.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="urdu-title mt-auto flex items-center gap-2 !text-[1rem] leading-[2.2] text-[var(--muted)] transition-colors hover:text-[var(--primary)]"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          ایک کپ چائے
+        </a>
+      </aside>
+
+      {/* Top Bar (below lg) */}
+      <div className="w-full h-14 sm:h-16 lg:hidden bg-white dark:bg-[#1a1a1a] border-b border-[var(--border)] shadow-sm shrink-0 z-50 relative">
         <div className="w-full h-full max-w-7xl mx-auto px-4 sm:px-6 flex flex-row items-center justify-between">
           
           <h1 className="urdu-title m-0 !text-[1.2rem] sm:!text-[1.3rem] text-[var(--foreground)] whitespace-nowrap shrink-0">
@@ -245,9 +313,15 @@ export default function PoetryFilter({ data, tags }: Props) {
       )}
 
       {/* Poetry Feed */}
-      <div className="w-full flex-1 min-h-0 relative">
+      <div className="w-full lg:w-auto flex-1 min-h-0 min-w-0 relative">
         <div className="absolute inset-0 flex items-center justify-center">
           <Swiper
+            key={selectedTag ?? 'all'}
+            initialSlide={initialSlide}
+            onSlideChange={(swiper) => {
+              const current = filteredData[swiper.activeIndex];
+              if (current) setActiveId(current.id);
+            }}
             effect={'coverflow'}
             grabCursor={true}
             centeredSlides={true}
