@@ -7,7 +7,7 @@ type Poetry = {
   title: string;
   type: string;
   stanzaSize?: number;
-  date?: string;
+  date?: string | null;
   lines: string[];
 };
 

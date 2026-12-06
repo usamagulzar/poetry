@@ -1,0 +1,145 @@
+/**
+ * Cloudflare D1 REST API client.
+ * Used server-side only — never import this in client components.
+ *
+ * Required environment variables:
+ *   CF_ACCOUNT_ID    — Cloudflare account ID
+ *   CF_D1_DATABASE_ID — D1 database ID
+ *   CF_API_TOKEN     — Cloudflare API token with D1:Edit permission
+ */
+
+import type { Poem } from './types';
+
+interface D1Row {
+  id: string;
+  title: string;
+  type: 'GHAZAL' | 'NAZM' | 'QITA';
+  stanza_size: number;
+  sort_order: number;
+  date: string | null;
+  lines: string; // JSON-stringified string[]
+}
+
+interface D1Response<T> {
+  success: boolean;
+  errors: { code: number; message: string }[];
+  result: [{ results: T[]; success: boolean; meta: Record<string, unknown> }];
+}
+
+function getBaseUrl(): string {
+  const accountId = process.env.CF_ACCOUNT_ID;
+  const databaseId = process.env.CF_D1_DATABASE_ID;
+  if (!accountId || !databaseId) {
+    throw new Error('Missing CF_ACCOUNT_ID or CF_D1_DATABASE_ID environment variables');
+  }
+  return `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`;
+}
+
+async function d1Query<T = Record<string, unknown>>(
+  sql: string,
+  params: (string | number | null)[] = []
+): Promise<T[]> {
+  const token = process.env.CF_API_TOKEN;
+  if (!token) throw new Error('Missing CF_API_TOKEN environment variable');
+
+  const res = await fetch(getBaseUrl(), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ sql, params }),
+    // No caching — always fresh from D1
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`D1 API HTTP error ${res.status}: ${text}`);
+  }
+
+  const data = (await res.json()) as D1Response<T>;
+
+  if (!data.success || !data.result[0]?.success) {
+    throw new Error(`D1 query failed: ${JSON.stringify(data.errors)}`);
+  }
+
+  return data.result[0].results;
+}
+
+function parseRow(row: D1Row): Poem {
+  return {
+    id: row.id,
+    title: row.title,
+    type: row.type,
+    stanzaSize: row.stanza_size,
+    sort_order: row.sort_order,
+    date: row.date,
+    lines: JSON.parse(row.lines) as string[],
+  };
+}
+
+// ─── Public read API (used by public page.tsx) ───────────────────────────────
+
+export async function getAllPoems(): Promise<Poem[]> {
+  const rows = await d1Query<D1Row>('SELECT * FROM poems ORDER BY sort_order ASC, rowid ASC');
+  return rows.map(parseRow);
+}
+
+export async function getPoemById(id: string): Promise<Poem | null> {
+  const rows = await d1Query<D1Row>('SELECT * FROM poems WHERE id = ?', [id]);
+  return rows.length ? parseRow(rows[0]) : null;
+}
+
+// ─── Admin write API ──────────────────────────────────────────────────────────
+
+export async function createPoem(poem: Omit<Poem, 'sort_order'>): Promise<void> {
+  const maxRows = await d1Query<{ max_order: number | null }>(
+    'SELECT MAX(sort_order) as max_order FROM poems'
+  );
+  const maxOrder = maxRows[0]?.max_order ?? -1;
+
+  await d1Query(
+    'INSERT INTO poems (id, title, type, stanza_size, sort_order, date, lines) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [poem.id, poem.title, poem.type, poem.stanzaSize, maxOrder + 1, poem.date, JSON.stringify(poem.lines)]
+  );
+}
+
+export async function updatePoem(id: string, patch: Partial<Omit<Poem, 'id'>>): Promise<void> {
+  const sets: string[] = [];
+  const params: (string | number | null)[] = [];
+
+  if (patch.title !== undefined)      { sets.push('title = ?');       params.push(patch.title); }
+  if (patch.type !== undefined)       { sets.push('type = ?');        params.push(patch.type); }
+  if (patch.stanzaSize !== undefined) { sets.push('stanza_size = ?'); params.push(patch.stanzaSize); }
+  if (patch.sort_order !== undefined) { sets.push('sort_order = ?');  params.push(patch.sort_order); }
+  if (patch.date !== undefined)       { sets.push('date = ?');        params.push(patch.date); }
+  if (patch.lines !== undefined)      { sets.push('lines = ?');       params.push(JSON.stringify(patch.lines)); }
+
+  if (!sets.length) return;
+  params.push(id);
+  await d1Query(`UPDATE poems SET ${sets.join(', ')} WHERE id = ?`, params);
+}
+
+export async function deletePoem(id: string): Promise<void> {
+  await d1Query('DELETE FROM poems WHERE id = ?', [id]);
+}
+
+export async function bulkUpdateOrder(orders: { id: string; sort_order: number }[]): Promise<void> {
+  // D1 REST doesn't natively support multi-statement batches via /query.
+  // For an admin panel with ≤200 poems this sequential approach is fine.
+  for (const { id, sort_order } of orders) {
+    await d1Query('UPDATE poems SET sort_order = ? WHERE id = ?', [sort_order, id]);
+  }
+}
+
+// ─── Config check ─────────────────────────────────────────────────────────────
+
+/** Returns true when all Cloudflare env vars are configured. */
+export function isD1Configured(): boolean {
+  return !!(
+    process.env.CF_ACCOUNT_ID &&
+    process.env.CF_D1_DATABASE_ID &&
+    process.env.CF_API_TOKEN
+  );
+}
