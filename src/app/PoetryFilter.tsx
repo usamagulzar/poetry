@@ -589,13 +589,13 @@ export default function PoetryFilter({ data, tags }: Props) {
                 return (
                   <React.Fragment key={seg.key}>
                     {segIndex > 0 && (
-                      <span className="mt-1 h-5 w-px shrink-0 bg-[var(--border)]" aria-hidden="true"></span>
+                      <span className="mt-0.5 h-5 w-px shrink-0 bg-[var(--border)]" aria-hidden="true"></span>
                     )}
                     <div
                       className="flex min-w-0 flex-col"
                       style={{ flex: `${seg.items.length} 1 0%` }}
                     >
-                      <div className="flex h-6 items-end gap-[3px]">
+                      <div className="flex h-6 items-center gap-[3px]">
                         {seg.items.map(({ id, title }, i) => {
                           const index = seg.start + i;
                           const state =
@@ -608,7 +608,7 @@ export default function PoetryFilter({ data, tags }: Props) {
                               title={title}
                               aria-label={title}
                               aria-current={state === 'current' ? 'true' : undefined}
-                              className="group flex h-full min-w-0 flex-1 items-end"
+                              className="group flex h-full min-w-0 flex-1 items-center"
                             >
                               <span
                                 className={`block w-full rounded-full transition-all duration-300 ${
@@ -623,22 +623,13 @@ export default function PoetryFilter({ data, tags }: Props) {
                           );
                         })}
                       </div>
-                      <div className="mt-1 flex items-baseline justify-between gap-2">
+                      <div className="-mt-0.5 flex items-start">
                         <span
-                          className={`urdu-title truncate !text-[0.95rem] leading-[1.9] ${
+                          className={`urdu-title truncate !text-[0.95rem] !leading-[1.5] ${
                             hasCurrent ? 'text-[var(--foreground)]' : 'text-[var(--muted)]'
                           }`}
                         >
                           {getUrduTagName(seg.type)}
-                        </span>
-                        <span
-                          className={`urdu-title hidden shrink-0 whitespace-nowrap !text-[0.9rem] leading-[1.9] sm:inline ${
-                            hasCurrent ? 'text-[var(--primary)]' : 'text-[var(--muted)] opacity-60'
-                          }`}
-                        >
-                          {hasCurrent
-                            ? `${toUrduDigits(currentIndex - seg.start + 1)} از ${toUrduDigits(seg.items.length)}`
-                            : toUrduDigits(seg.items.length)}
                         </span>
                       </div>
                     </div>
