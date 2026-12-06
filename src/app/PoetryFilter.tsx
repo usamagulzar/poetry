@@ -289,11 +289,10 @@ export default function PoetryFilter({ data, tags }: Props) {
   return (
     <div className="w-full flex-1 flex flex-col lg:flex-row items-center lg:items-stretch min-h-0 relative">
       {/* Sidebar (widescreen): sits on the right in RTL.
-          Everything inside is sized in em, and the font size follows the
-          viewport height, so the whole sidebar shrinks on short screens. */}
+          Everything inside is sized in em from a 16px base, so it stays full
+          size normally and only steps down on genuinely short windows. */}
       <aside
-        style={{ fontSize: 'clamp(11px, 1.9vh, 16px)' }}
-        className="hidden lg:flex flex-col w-72 xl:w-80 shrink-0 min-h-0 overflow-y-auto border-e border-[var(--border)] bg-black/[0.015] dark:bg-white/[0.02] px-[2.25em] py-[2.5em]"
+        className="hidden lg:flex flex-col w-72 xl:w-80 shrink-0 min-h-0 overflow-y-auto border-e border-[var(--border)] bg-black/[0.015] dark:bg-white/[0.02] px-[2.25em] py-[2.5em] text-[16px] [@media(max-height:600px)]:text-[14px] [@media(max-height:480px)]:text-[12px]"
       >
         <header className="shrink-0 text-center">
           <h1 className="urdu-title m-0 !text-[2.6em] leading-[1.9] text-[var(--foreground)]">
@@ -358,22 +357,6 @@ export default function PoetryFilter({ data, tags }: Props) {
         )}
 
         <div className="mt-auto flex shrink-0 flex-col pt-[1.5em]">
-          {currentPoem && (
-            <div className="mb-[1.25em] [@media(max-height:560px)]:hidden">
-              <p className="urdu-title m-0 !text-[0.95em] text-[var(--muted)] opacity-80">
-                زیرِ مطالعہ
-              </p>
-              <p className="urdu-title m-0 mt-[0.25em] !text-[1.35em] leading-[2] text-[var(--foreground)]">
-                {currentPoem.title}
-              </p>
-              <p className="urdu-title m-0 flex gap-[0.5em] !text-[1.05em] leading-[2] text-[var(--muted)]">
-                <span>{toUrduDigits(currentIndex + 1)}</span>
-                <span>از</span>
-                <span>{toUrduDigits(filteredData.length)}</span>
-              </p>
-            </div>
-          )}
-
           <a
             href="https://pay.usamagulzar.com"
             target="_blank"
