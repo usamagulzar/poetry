@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 
 type Poetry = {
   id: string;
@@ -40,6 +40,7 @@ function ScrollablePoetryContent({ poetry }: { poetry: Poetry }) {
   return (
     <div
       ref={contentRef}
+      data-poetry-scroll
       onMouseDown={onMouseDown}
       onMouseLeave={onMouseLeaveOrUp}
       onMouseUp={onMouseLeaveOrUp}
@@ -93,6 +94,7 @@ export default function PoetryFilter({ data, tags }: Props) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const swiperRef = useRef<{ slides: HTMLElement[]; activeIndex: number } | null>(null);
 
   const handleCopy = (poetry: Poetry) => {
     const stanzaSize = poetry.stanzaSize ?? (poetry.type === 'NAZM' ? 0 : 2);
@@ -118,12 +120,49 @@ export default function PoetryFilter({ data, tags }: Props) {
     ? data.filter((item) => item.type === selectedTag)
     : data;
 
-  // When the category changes, stay on the poem being read if it exists in the
-  // new list; otherwise start from the first poem of that category.
-  const initialSlide = Math.max(
+  const currentIndex = Math.max(
     0,
     filteredData.findIndex((item) => item.id === activeId)
   );
+  const currentPoem: Poetry | undefined = filteredData[currentIndex];
+  const initialSlide = currentIndex;
+
+  // When the category changes, stay on the poem being read if it exists in the
+  // new list; otherwise start from the first poem of that category.
+  const selectTag = (tag: string | null) => {
+    const next = tag ? data.filter((item) => item.type === tag) : data;
+    const keep = next.find((item) => item.id === currentPoem?.id) ?? next[0];
+    setActiveId(keep?.id ?? null);
+    setSelectedTag(tag);
+  };
+
+  // Up / Down arrows scroll the poem on the active slide, without needing focus
+  // on the card. (Left / Right are handled by Swiper's keyboard module.)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
+      const swiper = swiperRef.current;
+      const slide = swiper?.slides?.[swiper.activeIndex];
+      const box = slide?.querySelector<HTMLElement>('[data-poetry-scroll]');
+      if (!box) return;
+      e.preventDefault();
+      const step = Math.max(80, box.clientHeight * 0.35);
+      box.scrollBy({
+        top: e.key === 'ArrowDown' ? step : -step,
+        behavior: e.repeat ? 'auto' : 'smooth',
+      });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const getTagColor =(tag: string) => {
     switch (tag) {
@@ -146,16 +185,26 @@ export default function PoetryFilter({ data, tags }: Props) {
   return (
     <div className="w-full flex-1 flex flex-col lg:flex-row items-center lg:items-stretch min-h-0 relative">
       {/* Sidebar (widescreen): sits on the right in RTL */}
-      <aside className="hidden lg:flex flex-col w-64 xl:w-72 shrink-0 border-e border-[var(--border)] px-8 py-12">
-        <header>
-          <h1 className="urdu-title m-0 !text-[1.7rem] leading-[2.2] text-[var(--foreground)]">
-            کچھ اشعار اسامہ کے
+      <aside className="hidden lg:flex flex-col w-72 xl:w-80 shrink-0 border-e border-[var(--border)] bg-black/[0.015] dark:bg-white/[0.02] px-9 py-12">
+        <header className="text-center">
+          <h1 className="urdu-title m-0 !text-[2.6rem] leading-[1.9] text-[var(--foreground)]">
+            قلم برداشتہ
           </h1>
-          <div className="mt-4 h-px w-8 bg-[var(--primary)] opacity-70"></div>
+          <p className="urdu-title m-0 !text-[1.1rem] leading-[2] text-[var(--muted)]">
+            از اسامہ گلزار
+          </p>
+          <div className="mt-5 flex items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-[var(--border)]"></span>
+            <span className="h-1.5 w-1.5 rotate-45 bg-[var(--primary)]"></span>
+            <span className="h-px flex-1 bg-[var(--border)]"></span>
+          </div>
         </header>
 
         {tags.length > 0 && (
           <nav className="mt-10 flex flex-col gap-1" aria-label="اصناف">
+            <p className="urdu-title m-0 mb-1 !text-[0.95rem] text-[var(--muted)] opacity-80">
+              اصناف
+            </p>
             {[{ key: null as string | null, label: 'تمام', count: data.length },
               ...tags.map((tag) => ({
                 key: tag as string | null,
@@ -166,12 +215,12 @@ export default function PoetryFilter({ data, tags }: Props) {
               return (
                 <button
                   key={key ?? 'all'}
-                  onClick={() => setSelectedTag(key)}
+                  onClick={() => selectTag(key)}
                   aria-current={isActive ? 'true' : undefined}
-                  className={`group flex items-center gap-3 py-1 text-start transition-colors ${
+                  className={`group flex items-center gap-3 rounded-lg px-3 py-1 text-start transition-colors ${
                     isActive
-                      ? 'text-[var(--foreground)]'
-                      : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+                      ? 'bg-[var(--primary)]/10 text-[var(--foreground)]'
+                      : 'text-[var(--muted)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--foreground)]'
                   }`}
                 >
                   <span
@@ -181,8 +230,12 @@ export default function PoetryFilter({ data, tags }: Props) {
                         : 'bg-transparent group-hover:bg-[var(--border)]'
                     }`}
                   ></span>
-                  <span className="urdu-title !text-[1.15rem] leading-[2.2]">{label}</span>
-                  <span className="ms-auto text-xs tabular-nums text-[var(--muted)] opacity-70">
+                  <span className="urdu-title !text-[1.3rem] leading-[2.2]">{label}</span>
+                  <span
+                    className={`urdu-title ms-auto !text-[1.2rem] leading-[2.2] ${
+                      isActive ? 'text-[var(--primary)]' : 'text-[var(--muted)]'
+                    }`}
+                  >
                     {toUrduDigits(count)}
                   </span>
                 </button>
@@ -191,13 +244,35 @@ export default function PoetryFilter({ data, tags }: Props) {
           </nav>
         )}
 
+        {currentPoem && (
+          <div className="mt-auto pt-10">
+            <p className="urdu-title m-0 !text-[0.95rem] text-[var(--muted)] opacity-80">
+              زیرِ مطالعہ
+            </p>
+            <p className="urdu-title m-0 mt-1 !text-[1.35rem] leading-[2] text-[var(--foreground)]">
+              {currentPoem.title}
+            </p>
+            <div className="mt-3 flex items-center gap-3">
+              <div className="h-[2px] flex-1 rounded-full bg-[var(--border)]">
+                <div
+                  className="h-full rounded-full bg-[var(--primary)] transition-all duration-300"
+                  style={{ width: `${((currentIndex + 1) / filteredData.length) * 100}%` }}
+                ></div>
+              </div>
+              <span className="urdu-title whitespace-nowrap !text-[1.05rem] leading-[2] text-[var(--muted)]">
+                {toUrduDigits(currentIndex + 1)} از {toUrduDigits(filteredData.length)}
+              </span>
+            </div>
+          </div>
+        )}
+
         <a
           href="https://pay.usamagulzar.com"
           target="_blank"
           rel="noopener noreferrer"
-          className="urdu-title mt-auto flex items-center gap-2 !text-[1rem] leading-[2.2] text-[var(--muted)] transition-colors hover:text-[var(--primary)]"
+          className="urdu-title mt-8 flex items-center gap-2 border-t border-[var(--border)] pt-5 !text-[1.1rem] leading-[2.2] text-[var(--muted)] transition-colors hover:text-[var(--primary)]"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
           ایک کپ چائے
         </a>
       </aside>
@@ -207,7 +282,7 @@ export default function PoetryFilter({ data, tags }: Props) {
         <div className="w-full h-full max-w-7xl mx-auto px-4 sm:px-6 flex flex-row items-center justify-between">
           
           <h1 className="urdu-title m-0 !text-[1.2rem] sm:!text-[1.3rem] text-[var(--foreground)] whitespace-nowrap shrink-0">
-            کچھ اشعار اسامہ کے
+            قلم برداشتہ
           </h1>
 
           {/* Desktop Nav */}
@@ -215,7 +290,7 @@ export default function PoetryFilter({ data, tags }: Props) {
             {tags.length > 0 && (
               <>
                 <button
-                  onClick={() => setSelectedTag(null)}
+                  onClick={() => selectTag(null)}
                   className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
                     selectedTag === null
                       ? 'bg-gray-800 text-white dark:bg-gray-200 dark:text-black'
@@ -227,7 +302,7 @@ export default function PoetryFilter({ data, tags }: Props) {
                 {tags.map((tag) => (
                   <button
                     key={tag}
-                    onClick={() => setSelectedTag(tag)}
+                    onClick={() => selectTag(tag)}
                     className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
                       selectedTag === tag
                         ? 'bg-[var(--primary)] text-white'
@@ -273,7 +348,7 @@ export default function PoetryFilter({ data, tags }: Props) {
           {tags.length > 0 && (
             <div className="flex flex-row flex-wrap gap-2">
               <button
-                onClick={() => { setSelectedTag(null); setIsMobileMenuOpen(false); }}
+                onClick={() => { selectTag(null); setIsMobileMenuOpen(false); }}
                 className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
                   selectedTag === null
                     ? 'bg-gray-800 text-white dark:bg-gray-200 dark:text-black'
@@ -285,7 +360,7 @@ export default function PoetryFilter({ data, tags }: Props) {
               {tags.map((tag) => (
                 <button
                   key={tag}
-                  onClick={() => { setSelectedTag(tag); setIsMobileMenuOpen(false); }}
+                  onClick={() => { selectTag(tag); setIsMobileMenuOpen(false); }}
                   className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
                     selectedTag === tag
                       ? 'bg-[var(--primary)] text-white'
@@ -318,6 +393,9 @@ export default function PoetryFilter({ data, tags }: Props) {
           <Swiper
             key={selectedTag ?? 'all'}
             initialSlide={initialSlide}
+            onSwiper={(swiper) => {
+              swiperRef.current = swiper;
+            }}
             onSlideChange={(swiper) => {
               const current = filteredData[swiper.activeIndex];
               if (current) setActiveId(current.id);

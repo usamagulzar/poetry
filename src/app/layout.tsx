@@ -9,7 +9,7 @@ const mehrNastaliq = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "The Poet | Portfolio",
+  title: "قلم برداشتہ | اسامہ گلزار",
   description: "A minimal Urdu poetry portfolio",
 };
 
