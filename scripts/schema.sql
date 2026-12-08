@@ -4,6 +4,7 @@
 
 CREATE TABLE IF NOT EXISTS poems (
   id          TEXT    PRIMARY KEY,
+  slug        TEXT,             -- link name from the first line in Roman Urdu
   title       TEXT    NOT NULL,
   type        TEXT    NOT NULL CHECK(type IN ('GHAZAL', 'NAZM', 'QITA')),
   stanza_size INTEGER NOT NULL DEFAULT 2,
@@ -14,3 +15,4 @@ CREATE TABLE IF NOT EXISTS poems (
 
 CREATE INDEX IF NOT EXISTS idx_poems_sort ON poems(sort_order ASC);
 CREATE INDEX IF NOT EXISTS idx_poems_type ON poems(type);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_poems_slug ON poems(slug);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
-import { getAllPoems, createPoem } from '@/lib/d1';
+import { getAllPoems, createPoem, uniqueSlug } from '@/lib/d1';
+import { slugify } from '@/lib/slug';
 import type { PoemType } from '@/lib/types';
 
 // GET /api/admin/poems — list all poems
@@ -19,16 +20,21 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       title: string;
+      roman: string;
       type: PoemType;
       stanzaSize?: number;
       date?: string | null;
       lines: string[];
     };
 
-    const { title, type, stanzaSize = 2, date = null, lines } = body;
+    const { title, roman, type, stanzaSize = 2, date = null, lines } = body;
 
     if (!title?.trim()) {
       return NextResponse.json({ error: 'title is required' }, { status: 400 });
+    }
+    const baseSlug = slugify(roman ?? '');
+    if (!baseSlug) {
+      return NextResponse.json({ error: 'first line in Roman Urdu is required' }, { status: 400 });
     }
     if (!['GHAZAL', 'NAZM', 'QITA'].includes(type)) {
       return NextResponse.json({ error: 'invalid type' }, { status: 400 });
@@ -38,10 +44,11 @@ export async function POST(req: NextRequest) {
     }
 
     const id = `${type.toLowerCase()}-${Date.now()}`;
-    await createPoem({ id, title: title.trim(), type, stanzaSize, date, lines });
+    const slug = await uniqueSlug(baseSlug);
+    await createPoem({ id, slug, title: title.trim(), type, stanzaSize, date, lines });
 
-    revalidatePath('/');
-    return NextResponse.json({ success: true, id }, { status: 201 });
+    revalidatePath('/', 'layout');
+    return NextResponse.json({ success: true, id, slug }, { status: 201 });
   } catch (err) {
     console.error('[POST /api/admin/poems]', err);
     return NextResponse.json({ error: String(err) }, { status: 500 });

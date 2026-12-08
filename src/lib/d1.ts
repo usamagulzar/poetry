@@ -9,9 +9,11 @@
  */
 
 import type { Poem } from './types';
+import bundledPoems from '../data/poetry.json';
 
 interface D1Row {
   id: string;
+  slug?: string | null; // added by scripts/add-slugs.mjs
   title: string;
   type: 'GHAZAL' | 'NAZM' | 'QITA';
   stanza_size: number;
@@ -70,6 +72,7 @@ async function d1Query<T = Record<string, unknown>>(
 function parseRow(row: D1Row): Poem {
   return {
     id: row.id,
+    slug: row.slug ?? null,
     title: row.title,
     type: row.type,
     stanzaSize: row.stanza_size,
@@ -79,9 +82,47 @@ function parseRow(row: D1Row): Poem {
   };
 }
 
+// ─── Self-migration: Roman Urdu links (slug column) ──────────────────────────
+// The first database call after deploying adds the `slug` column if it is
+// missing, and gives every poem from src/data/poetry.json its Roman Urdu link.
+// After that it is a single cheap check per server start.
+
+const KNOWN_SLUGS = new Map(
+  (bundledPoems as { id: string; slug?: string }[]).filter((p) => p.slug).map((p) => [p.id, p.slug as string])
+);
+
+let schemaReady: Promise<void> | null = null;
+
+function ensureSlugColumn(): Promise<void> {
+  schemaReady ??= (async () => {
+    const cols = await d1Query<{ name: string }>('PRAGMA table_info(poems)');
+    if (!cols.some((c) => c.name === 'slug')) {
+      try {
+        await d1Query('ALTER TABLE poems ADD COLUMN slug TEXT');
+      } catch (err) {
+        // Another server instance may have added it at the same moment.
+        if (!/duplicate column/i.test(String(err))) throw err;
+      }
+    }
+    await d1Query('CREATE UNIQUE INDEX IF NOT EXISTS idx_poems_slug ON poems(slug)');
+
+    const missing = await d1Query<{ id: string }>('SELECT id FROM poems WHERE slug IS NULL');
+    for (const { id } of missing) {
+      const slug = KNOWN_SLUGS.get(id);
+      if (!slug) continue; // added in /admin — fill in its Roman Urdu line there
+      await d1Query('UPDATE poems SET slug = ? WHERE id = ? AND slug IS NULL', [slug, id]).catch(() => {});
+    }
+  })().catch((err) => {
+    schemaReady = null; // try again on the next request
+    throw err;
+  });
+  return schemaReady;
+}
+
 // ─── Public read API (used by public page.tsx) ───────────────────────────────
 
 export async function getAllPoems(): Promise<Poem[]> {
+  await ensureSlugColumn();
   const rows = await d1Query<D1Row>('SELECT * FROM poems ORDER BY sort_order ASC, rowid ASC');
   return rows.map(parseRow);
 }
@@ -91,24 +132,47 @@ export async function getPoemById(id: string): Promise<Poem | null> {
   return rows.length ? parseRow(rows[0]) : null;
 }
 
+export async function getPoemBySlug(slug: string): Promise<Poem | null> {
+  await ensureSlugColumn();
+  const rows = await d1Query<D1Row>('SELECT * FROM poems WHERE slug = ? OR id = ? LIMIT 1', [slug, slug]);
+  return rows.length ? parseRow(rows[0]) : null;
+}
+
+/** Returns `slug`, or `slug-2`, `slug-3`… if another poem already uses it. */
+export async function uniqueSlug(slug: string, exceptId?: string): Promise<string> {
+  await ensureSlugColumn();
+  const rows = await d1Query<{ slug: string }>(
+    "SELECT slug FROM poems WHERE (slug = ? OR slug LIKE ?) AND id != ?",
+    [slug, `${slug}-%`, exceptId ?? '']
+  );
+  const taken = new Set(rows.map((r) => r.slug));
+  if (!taken.has(slug)) return slug;
+  let n = 2;
+  while (taken.has(`${slug}-${n}`)) n++;
+  return `${slug}-${n}`;
+}
+
 // ─── Admin write API ──────────────────────────────────────────────────────────
 
 export async function createPoem(poem: Omit<Poem, 'sort_order'>): Promise<void> {
+  await ensureSlugColumn();
   const maxRows = await d1Query<{ max_order: number | null }>(
     'SELECT MAX(sort_order) as max_order FROM poems'
   );
   const maxOrder = maxRows[0]?.max_order ?? -1;
 
   await d1Query(
-    'INSERT INTO poems (id, title, type, stanza_size, sort_order, date, lines) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [poem.id, poem.title, poem.type, poem.stanzaSize, maxOrder + 1, poem.date, JSON.stringify(poem.lines)]
+    'INSERT INTO poems (id, slug, title, type, stanza_size, sort_order, date, lines) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [poem.id, poem.slug, poem.title, poem.type, poem.stanzaSize, maxOrder + 1, poem.date, JSON.stringify(poem.lines)]
   );
 }
 
 export async function updatePoem(id: string, patch: Partial<Omit<Poem, 'id'>>): Promise<void> {
+  await ensureSlugColumn();
   const sets: string[] = [];
   const params: (string | number | null)[] = [];
 
+  if (patch.slug !== undefined)       { sets.push('slug = ?');        params.push(patch.slug); }
   if (patch.title !== undefined)      { sets.push('title = ?');       params.push(patch.title); }
   if (patch.type !== undefined)       { sets.push('type = ?');        params.push(patch.type); }
   if (patch.stanzaSize !== undefined) { sets.push('stanza_size = ?'); params.push(patch.stanzaSize); }

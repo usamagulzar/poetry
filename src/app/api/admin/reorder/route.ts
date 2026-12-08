@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     }
 
     await bulkUpdateOrder(orders);
-    revalidatePath('/');
+    revalidatePath('/', 'layout');
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error('[POST /api/admin/reorder]', err);

@@ -70,10 +70,11 @@ for (let i = 0; i < poems.length; i++) {
 
   try {
     await d1Query(
-      `INSERT OR REPLACE INTO poems (id, title, type, stanza_size, sort_order, date, lines)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO poems (id, slug, title, type, stanza_size, sort_order, date, lines)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         poem.id,
+        poem.slug ?? null,
         poem.title,
         poem.type,
         stanzaSize,
