@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PoemImageDialog from './PoemImageDialog';
+import ChaiDialog, { ChaiCup } from './ChaiDialog';
 
 type Poetry = {
   id: string;
@@ -21,7 +22,6 @@ type Props = {
 };
 
 const POET = 'اسامہ گلزار';
-const TEA_URL = 'https://pay.usamagulzar.com';
 
 // useLayoutEffect warns during server rendering; fall back to useEffect there.
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -106,11 +106,6 @@ const ImageIcon = (p: IconProps) => (
     <rect x="3" y="3" width="18" height="18" rx="3" />
     <circle cx="9" cy="9" r="1.75" />
     <path d="m21 15-4.5-4.5L6 21" />
-  </Svg>
-);
-const HeartIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
   </Svg>
 );
 const ChevronIcon = ({ dir, ...p }: IconProps & { dir: 'left' | 'right' }) => (
@@ -225,6 +220,8 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [flash, setFlash] = useState<{ id: string; text: string } | null>(null);
   const [imagePoem, setImagePoem] = useState<Poetry | null>(null);
+  const [chaiOpen, setChaiOpen] = useState(false);
+  const closeChai = useCallback(() => setChaiOpen(false), []);
   const imageData = useMemo(
     () =>
       imagePoem && {
@@ -724,15 +721,14 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
         )}
 
         <div className="mt-auto shrink-0 pt-[1.75em]">
-          <a
-            href={TEA_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="group flex items-center justify-center gap-[0.6em] rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-[1em] py-[0.15em] text-[var(--foreground)]/80 transition-colors hover:border-[var(--primary)]/40 hover:text-[var(--primary)]"
+          <button
+            type="button"
+            onClick={() => setChaiOpen(true)}
+            className="group relative flex w-full items-center justify-center gap-[0.65em] overflow-hidden rounded-2xl border border-[var(--primary)]/30 bg-[var(--primary)]/[0.07] px-[1em] py-[0.2em] text-[var(--primary)] transition-all hover:-translate-y-px hover:border-[var(--primary)]/60 hover:bg-[var(--primary)]/[0.13] hover:shadow-[0_10px_24px_-14px_var(--primary)] active:translate-y-0"
           >
-            <HeartIcon size={15} className="text-[var(--primary)] transition-transform group-hover:scale-110" />
-            <span className="nastaliq text-[1.05em] leading-[2.2]">ایک کپ چائے</span>
-          </a>
+            <ChaiCup size={19} className="transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110" />
+            <span className="nastaliq pt-[0.1em] text-[1.05em] leading-[2.2]">ایک کپ چائے</span>
+          </button>
         </div>
       </aside>
 
@@ -760,16 +756,15 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
             >
               {isSearchOpen ? <CloseIcon size={20} /> : <SearchIcon size={20} />}
             </button>
-            <a
-              href={TEA_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => setChaiOpen(true)}
               aria-label="ایک کپ چائے"
               title="ایک کپ چائے"
               className="-me-2 grid h-10 w-10 place-items-center rounded-full text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/10"
             >
-              <HeartIcon size={19} />
-            </a>
+              <ChaiCup size={22} />
+            </button>
           </div>
         </div>
 
@@ -932,6 +927,8 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
       {imageData && (
         <PoemImageDialog poem={imageData.poem} fileName={imageData.fileName} onClose={() => setImagePoem(null)} />
       )}
+
+      {chaiOpen && <ChaiDialog onClose={closeChai} />}
     </div>
   );
 }

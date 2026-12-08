@@ -190,3 +190,19 @@ canvas {
 .poem-slide {
   contain: layout style;
 }
+
+/* Steam above the tea cup icon */
+@keyframes chai-steam {
+  0% { opacity: 0; transform: translateY(2px); }
+  40% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-2.5px); }
+}
+.chai-steam {
+  opacity: 0;
+  animation: chai-steam 2.6s ease-in-out infinite;
+}
+.chai-steam-2 { animation-delay: 0.45s; }
+.chai-steam-3 { animation-delay: 0.9s; }
+@media (prefers-reduced-motion: reduce) {
+  .chai-steam { animation: none; opacity: 0.7; }
+}
