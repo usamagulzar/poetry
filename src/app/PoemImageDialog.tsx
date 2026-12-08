@@ -101,14 +101,29 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
     };
   }, [onClose]);
 
+  // canvas.toBlob() hands the file to a callback (it returns nothing itself).
   const toBlob = () =>
-    new Promise<Blob | null>((resolve) => canvasRef.current?.toBlob(resolve, 'image/png') ?? resolve(null));
+    new Promise<Blob | null>((resolve) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return resolve(null);
+      try {
+        canvas.toBlob((blob) => resolve(blob), 'image/png');
+      } catch {
+        resolve(null);
+      }
+    });
+
+  const [message, setMessage] = useState<string | null>(null);
+  const tell = (text: string) => {
+    setMessage(text);
+    window.setTimeout(() => setMessage(null), 2500);
+  };
 
   const download = async () => {
     setBusy(true);
     const blob = await toBlob();
     setBusy(false);
-    if (!blob) return;
+    if (!blob) return tell('تصویر نہیں بن سکی، دوبارہ کوشش کریں');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -117,17 +132,19 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    tell('تصویر محفوظ ہو گئی');
   };
 
   const share = async () => {
     setBusy(true);
     const blob = await toBlob();
     setBusy(false);
-    if (!blob) return;
+    if (!blob) return tell('تصویر نہیں بن سکی، دوبارہ کوشش کریں');
     try {
       await navigator.share({ files: [new File([blob], `${fileName}.png`, { type: 'image/png' })] });
-    } catch {
-      /* cancelled */
+    } catch (err) {
+      // Closing the share sheet is fine; anything else, save the image instead.
+      if ((err as DOMException)?.name !== 'AbortError') await download();
     }
   };
 
@@ -223,7 +240,15 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
             </section>
           </div>
 
-          <div className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-3">
+          <div className="relative flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-3">
+            {message && (
+              <span
+                role="status"
+                className="nastaliq absolute -top-11 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--foreground)] px-4 pt-0.5 text-[0.85rem] leading-[2.2] text-[var(--background)] shadow-lg"
+              >
+                {message}
+              </span>
+            )}
             <button
               type="button"
               onClick={download}

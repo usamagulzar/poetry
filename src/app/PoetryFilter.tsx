@@ -520,16 +520,23 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
 
   const handleShare = async (poetry: Poetry) => {
     const url = `${window.location.origin}/${encodeURIComponent(linkOf(poetry))}`;
-    if (navigator.share) {
+    // Phones and tablets get the system share sheet; on a computer the link
+    // is copied, with a message so it is clear that it worked.
+    const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    if (isTouch && navigator.share) {
       try {
         await navigator.share({ title: `${headingOf(poetry)} — ${POET}`, url });
-      } catch {
-        /* cancelled */
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return;
       }
-      return;
     }
-    navigator.clipboard.writeText(url);
-    showFlash(poetry.id, 'ربط نقل ہو گیا');
+    try {
+      await navigator.clipboard.writeText(url);
+      showFlash(poetry.id, 'ربط نقل ہو گیا');
+    } catch {
+      window.prompt('ربط نقل کریں', url);
+    }
   };
 
   /* ── Progress sections: runs of the same category ── */
