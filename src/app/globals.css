@@ -168,3 +168,25 @@ body {
 @media (max-width: 600px) {
   .poetry-table.select-none td { font-size: 1.1rem; }
 }
+
+/* Nothing on the site is meant to be selected; form fields still are. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+img,
+svg,
+canvas {
+  -webkit-user-drag: none;
+}
+.poem-slide {
+  contain: layout style;
+}

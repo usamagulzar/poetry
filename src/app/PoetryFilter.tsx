@@ -350,15 +350,20 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
   const updateSlides = useCallback(() => {
     const track = trackRef.current;
     if (!track) return;
-    const t = track.getBoundingClientRect();
-    const mid = t.left + t.width / 2;
-    const els = track.querySelectorAll<HTMLElement>('[data-slide]');
-    els.forEach((el) => {
-      const r = el.getBoundingClientRect();
-      const pitch = r.width + 16;
-      const x = Math.min(1, Math.abs(r.left + r.width / 2 - mid) / pitch);
-      el.style.setProperty('--p', (x * x * (3 - 2 * x)).toFixed(3));
-    });
+    // Only layout numbers are read (no getBoundingClientRect), so nothing
+    // here forces the browser to recalculate while cards are moving.
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    const els = track.children;
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i] as HTMLElement;
+      const pitch = el.offsetWidth + 16;
+      const x = Math.min(1, Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid) / pitch);
+      const p = (x * x * (3 - 2 * x)).toFixed(3);
+      if (el.dataset.p !== p) {
+        el.dataset.p = p;
+        el.style.setProperty('--p', p);
+      }
+    }
   }, []);
 
   // Keep the active poem centred whenever the visible list changes.
