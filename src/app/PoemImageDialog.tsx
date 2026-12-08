@@ -77,6 +77,9 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
     return out;
   }, [poem.lines, partSize]);
   const [mode, setMode] = useState<'all' | 'parts'>('all');
+  // 'select' shows the poem itself so parts can be tapped on/off; 'design' is the usual studio.
+  const [step, setStep] = useState<'design' | 'select'>('design');
+  const selecting = step === 'select';
   const [picked, setPicked] = useState<boolean[]>(() => parts.map(() => true));
   const pickedCount = picked.filter(Boolean).length;
 
@@ -109,7 +112,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
   useEffect(() => {
     if (family && canvasRef.current && !nothingPicked)
       drawPoemImage(canvasRef.current, drawPoem, { palette, design, size, fontFamily: family });
-  }, [family, drawPoem, nothingPicked, palette, design, size]);
+  }, [family, drawPoem, nothingPicked, palette, design, size, step]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -172,7 +175,152 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
     }
   };
 
+  const pickMode = (id: 'all' | 'parts') => {
+    setMode(id);
+    setStep(id === 'parts' ? 'select' : 'design');
+  };
+  const setAllPicked = (value: boolean) => setPicked(parts.map(() => value));
+  const togglePart = (i: number) => setPicked((prev) => prev.map((v, j) => (j === i ? !v : v)));
+
   const label = 'nastaliq m-0 mb-1 text-[0.85rem] leading-[2.2] text-[var(--muted)]';
+
+  const closeBtn = (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label="بند کریں"
+      className="-me-2 grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--foreground)]/5 hover:text-[var(--foreground)]"
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <path d="M18 6 6 18M6 6l12 12" />
+      </svg>
+    </button>
+  );
+
+  const selectView = (
+    <>
+      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-1.5">
+        <h2 className="nastaliq m-0 pt-1 text-[1.15rem] leading-[2.3] text-[var(--foreground)]">حصے منتخب کریں</h2>
+        {closeBtn}
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-5 pt-3">
+        <div className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border)] p-1">
+          {(
+            [
+              ['all', 'پورا کلام'],
+              ['parts', 'منتخب حصے'],
+            ] as const
+          ).map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => pickMode(id)}
+              aria-pressed={mode === id}
+              className={`nastaliq rounded-full px-4 pt-1 text-[0.85rem] leading-[2.1] transition-colors ${
+                mode === id ? 'bg-[var(--foreground)] text-[var(--background)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="nastaliq text-[0.95rem] leading-[2.1] text-[var(--muted)]">
+            {toUrduDigits(pickedCount)} از {toUrduDigits(parts.length)} حصے
+          </span>
+          {(
+            [
+              ['سب', true],
+              ['صاف', false],
+            ] as const
+          ).map(([name, value]) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => setAllPicked(value)}
+              className="nastaliq rounded-full border border-[var(--border)] px-3 pt-0.5 text-[0.8rem] leading-[2.1] text-[var(--muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="nastaliq m-0 shrink-0 px-5 pt-1 text-[0.8rem] leading-[2.1] text-[var(--muted)]">
+        جو حصے تصویر میں چاہیں انہیں چھوئیں؛ مدھم حصے شامل نہیں ہوں گے۔
+      </p>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-6">
+        <div className="poem-card rounded-[1.5rem] px-4 py-4 sm:px-8">
+          <h3 className="nastaliq m-0 mb-3 text-center text-[1.3rem] leading-[1.9] text-[var(--primary)]">{poem.heading}</h3>
+          <div className="flex w-full justify-center">
+            <table className="poetry-table select-none">
+              {parts.map((part, i) => {
+                const on = picked[i];
+                const last = i === parts.length - 1;
+                return (
+                  <tbody
+                    key={i}
+                    role="checkbox"
+                    aria-checked={on}
+                    tabIndex={0}
+                    onClick={() => togglePart(i)}
+                    onKeyDown={(e) => {
+                      if (e.key === ' ' || e.key === 'Enter') {
+                        e.preventDefault();
+                        togglePart(i);
+                      }
+                    }}
+                    className={`stanza cursor-pointer ${on ? '' : 'stanza-off'}`}
+                  >
+                    {part.map((line, k) => (
+                      <tr key={k}>
+                        {k === 0 && (
+                          <th rowSpan={part.length} className="stanza-box">
+                            <span
+                              className={`grid h-5 w-5 place-items-center rounded-full border transition-colors ${
+                                on ? 'border-[var(--primary)] bg-[var(--primary)] text-white dark:text-[#121212]' : 'border-[var(--muted)]/60'
+                              }`}
+                            >
+                              {on && (
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M20 6 9 17l-5-5" />
+                                </svg>
+                              )}
+                            </span>
+                          </th>
+                        )}
+                        <td
+                          style={
+                            k === part.length - 1 && !last
+                              ? { paddingBottom: poem.stanzaSize > 0 ? '1.5rem' : '0.75rem' }
+                              : undefined
+                          }
+                        >
+                          {line}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                );
+              })}
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-3">
+        <button
+          type="button"
+          onClick={() => setStep('design')}
+          disabled={nothingPicked}
+          className="nastaliq flex-1 rounded-full bg-[var(--primary)] pt-1 text-[1rem] leading-[2.4] text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:text-[#121212]"
+        >
+          {nothingPicked ? 'کم از کم ایک حصہ منتخب کریں' : 'آگے بڑھیں'}
+        </button>
+      </div>
+    </>
+  );
 
   return (
     <div
@@ -184,8 +332,11 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[1.75rem] border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:max-w-4xl sm:flex-row sm:rounded-[1.75rem]"
+        className={`flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[1.75rem] border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:rounded-[1.75rem] ${
+          selecting ? 'sm:max-w-2xl' : 'sm:max-w-4xl sm:flex-row'
+        }`}
       >
+        {selecting ? selectView : (<>
         {/* Preview */}
         <div className="flex min-h-0 shrink-0 items-center justify-center bg-[var(--background)] p-4 sm:flex-1 sm:p-8">
           <canvas
@@ -230,7 +381,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setMode(id)}
+                    onClick={() => pickMode(id)}
                     aria-pressed={mode === id}
                     disabled={id === 'parts' && parts.length < 2}
                     className={`nastaliq rounded-full pt-1 text-[0.85rem] leading-[2.1] transition-colors disabled:opacity-40 ${
@@ -243,72 +394,16 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
               </div>
 
               {mode === 'parts' && (
-                <div className="mt-3">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="nastaliq text-[0.95rem] leading-[2.1] text-[var(--muted)]">
-                      {toUrduDigits(pickedCount)} از {toUrduDigits(parts.length)} حصے
-                    </span>
-                    <div className="flex gap-1">
-                      {(
-                        [
-                          ['سب', true],
-                          ['صاف', false],
-                        ] as const
-                      ).map(([name, value]) => (
-                        <button
-                          key={name}
-                          type="button"
-                          onClick={() => setPicked(parts.map(() => value))}
-                          className="nastaliq rounded-full border border-[var(--border)] px-3 pt-0.5 text-[0.8rem] leading-[2.1] text-[var(--muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
-                        >
-                          {name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto pe-1">
-                    {parts.map((part, i) => {
-                      const on = picked[i];
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          role="checkbox"
-                          aria-checked={on}
-                          onClick={() => setPicked((prev) => prev.map((v, j) => (j === i ? !v : v)))}
-                          className={`flex items-center gap-3 rounded-xl border px-3 py-1 text-start transition-colors ${
-                            on
-                              ? 'border-[var(--primary)]/50 bg-[var(--primary)]/[0.07]'
-                              : 'border-[var(--border)] opacity-60 hover:opacity-100'
-                          }`}
-                        >
-                          <span
-                            className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors ${
-                              on ? 'border-[var(--primary)] bg-[var(--primary)] text-white dark:text-[#121212]' : 'border-[var(--muted)]/50'
-                            }`}
-                          >
-                            {on && (
-                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M20 6 9 17l-5-5" />
-                              </svg>
-                            )}
-                          </span>
-                          <span className="nastaliq w-5 shrink-0 text-center text-[1.05rem] leading-none text-[var(--muted)]">
-                            {toUrduDigits(i + 1)}
-                          </span>
-                          <span className="nastaliq min-w-0 flex-1 text-[0.95rem] leading-[2.1] text-[var(--foreground)]">
-                            {part.slice(0, 2).map((line, k) => (
-                              <span key={k} className="block truncate">
-                                {line}
-                              </span>
-                            ))}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setStep('select')}
+                  className="mt-3 flex w-full items-center justify-between rounded-xl border border-[var(--border)] px-4 py-0.5 transition-colors hover:border-[var(--primary)]/50"
+                >
+                  <span className="nastaliq text-[0.95rem] leading-[2.2] text-[var(--foreground)]">
+                    {toUrduDigits(pickedCount)} از {toUrduDigits(parts.length)} حصے
+                  </span>
+                  <span className="nastaliq text-[0.85rem] leading-[2.2] text-[var(--primary)]">تبدیل کریں</span>
+                </button>
               )}
             </section>
 
@@ -397,6 +492,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
             )}
           </div>
         </div>
+        </>)}
       </div>
     </div>
   );
