@@ -345,7 +345,7 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
 
   // Cards ease between "far" and "centred" in step with the scroll position:
   // as one rises into the middle the other sinks away, and halfway through
-  // both sit at the same height. --p is 0 when centred and 1 a full card away.
+  // both sit at the same height.
   const updateSlides = useCallback(() => {
     const track = trackRef.current;
     if (!track) return;
@@ -357,11 +357,14 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
       const el = els[i] as HTMLElement;
       const pitch = el.offsetWidth + 16;
       const x = Math.min(1, Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid) / pitch);
-      const p = (x * x * (3 - 2 * x)).toFixed(3);
-      if (el.dataset.p !== p) {
-        el.dataset.p = p;
-        el.style.setProperty('--p', p);
-      }
+      const e = x * x * (3 - 2 * x);
+      const key = e.toFixed(3);
+      if (el.dataset.p === key) continue;
+      el.dataset.p = key;
+      // Set on the card itself (not through an inherited CSS variable, which
+      // would make the browser re-style every line of every poem per frame).
+      el.style.transform = `translate3d(0, ${(e * 14).toFixed(2)}px, 0) scale(${(1 - e * 0.1).toFixed(4)})`;
+      el.style.opacity = (1 - e * 0.6).toFixed(3);
     }
   }, []);
 
