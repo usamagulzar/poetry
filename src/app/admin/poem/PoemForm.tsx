@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Poem, PoemType } from '@/lib/types';
 import { POEM_TYPES, URDU_TYPE_LABELS } from '@/lib/types';
+import { slugify, slugToWords } from '@/lib/slug';
 
 interface Props {
   /** Pass existing poem to pre-populate (edit mode). Omit for new poem. */
@@ -78,6 +79,7 @@ export default function PoemForm({ poem }: Props) {
   const router = useRouter();
 
   const [title, setTitle]           = useState(poem?.title ?? '');
+  const [roman, setRoman]           = useState(slugToWords(poem?.slug));
   const [type, setType]             = useState<PoemType>(poem?.type ?? 'GHAZAL');
   const [stanzaSize, setStanzaSize] = useState(poem?.stanzaSize ?? 2);
   const [lines, setLines]           = useState<string[]>(poem?.lines ?? ['', '']);
@@ -133,11 +135,12 @@ export default function PoemForm({ poem }: Props) {
 
     const cleanLines = lines.map((l) => l.trim()).filter(Boolean);
     if (!title.trim()) { setError('Title is required'); return; }
+    if (!slugify(roman)) { setError('Write the first line in Roman Urdu — it becomes the poem\'s link'); return; }
     if (cleanLines.length === 0) { setError('At least one line is required'); return; }
 
     setSaving(true);
     try {
-      const payload = { title: title.trim(), type, stanzaSize, lines: cleanLines, date: date || null };
+      const payload = { title: title.trim(), roman: roman.trim(), type, stanzaSize, lines: cleanLines, date: date || null };
 
       const res = isEdit
         ? await fetch(`/api/admin/poems/${poem!.id}`, {
@@ -184,6 +187,44 @@ export default function PoemForm({ poem }: Props) {
               style={{ fontFamily: 'var(--font-mehr-nastaliq), serif', fontSize: '1.2rem' }}
               className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-2.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed"
             />
+          </div>
+
+          {/* First line in Roman Urdu → link */}
+          <div className="p-5">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+              First line in Roman Urdu <span className="text-red-500">*</span>
+            </label>
+            <p className="text-xs text-gray-400 mb-2">
+              Write the poem&apos;s first line in simple Roman Urdu. It becomes the poem&apos;s link.
+            </p>
+            {lines[0]?.trim() && (
+              <p
+                dir="rtl"
+                className="text-gray-500 dark:text-gray-400 mb-2"
+                style={{ fontFamily: 'var(--font-mehr-nastaliq), serif', fontSize: '1rem', lineHeight: 2 }}
+              >
+                {lines[0]}
+              </p>
+            )}
+            <input
+              type="text"
+              value={roman}
+              onChange={(e) => setRoman(e.target.value)}
+              dir="ltr"
+              placeholder="e.g. jo tum se bichhre to yaad e maazi"
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-2.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <p className="text-xs mt-2 font-mono break-all">
+              {slugify(roman) ? (
+                <span className="text-gray-500 dark:text-gray-400">
+                  poetry.usamagulzar.com/<span className="text-blue-600 dark:text-blue-400">{slugify(roman)}</span>
+                </span>
+              ) : (
+                <span className="text-amber-600">No link yet</span>
+              )}
+            </p>
           </div>
 
           {/* Type + Stanza Size */}

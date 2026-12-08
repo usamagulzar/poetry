@@ -1,6 +1,7 @@
 [
   {
     "id": "ghazal-1",
+    "slug": "jo-tum-se-bichhre-to-yaad-e-maazi-tumhara-naim-ul-badal-bane-gi",
     "title": "جو تم سے بچھڑے تو یادِ ماضی",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -19,6 +20,7 @@
   },
   {
     "id": "ghazal-2",
+    "slug": "is-qadar-be-basi-ki-kabhi-intiha-na-ho",
     "title": "اِس قدر بے بسی کی کبھی انتہا نہ ہو",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -49,6 +51,7 @@
   },
   {
     "id": "ghazal-3",
+    "slug": "mujh-ko-mila-hai-aaj-wo-dil-ke-makaan-mein",
     "title": "مجھ کو ملا ہے آج وہ دل کے مکان میں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -81,6 +84,7 @@
   },
   {
     "id": "ghazal-4",
+    "slug": "hum-kisi-kaam-se-jab-us-ke-nagar-jaayenge",
     "title": "ہم کسی کام سے جب اس کے نگر جائیں گے",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -103,6 +107,7 @@
   },
   {
     "id": "ghazal-5",
+    "slug": "mujh-ko-saahil-pe-sukoon-hai-na-hi-sehraaon-mein",
     "title": "مجھ کو ساحل پہ سکوں ہے نہ ہی صحراؤں میں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -123,6 +128,7 @@
   },
   {
     "id": "ghazal-new-6",
+    "slug": "tujhe-apna-banane-mein-laga-hoon",
     "title": "تُجھے اپنا بنانے میں لگا ہوں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -147,6 +153,7 @@
   },
   {
     "id": "ghazal-6",
+    "slug": "tanhaiyon-ke-shor-mein-gosha-nasheen-hoon-main",
     "title": "تنہائیوں کے شور میں گوشہ نشیں ہوں میں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -165,6 +172,7 @@
   },
   {
     "id": "ghazal-7",
+    "slug": "tujh-se-bichhre-hain-to-aage-ki-khabar-kuch-bhi-nahin",
     "title": "تجھ سے بچھڑے ہیں تو آگے کی خبر کچھ بھی نہیں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -185,6 +193,7 @@
   },
   {
     "id": "ghazal-8",
+    "slug": "reza-reza-tootiye-aur-phir-nikharte-jaiye",
     "title": "ریزہ ریزہ ٹوٹئیے اور پھر نکھرتے جائیے",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -205,6 +214,7 @@
   },
   {
     "id": "ghazal-9",
+    "slug": "koi-to-is-nagar-mein-mere-raazdaar-hon",
     "title": "کوئی تو اِس نگر میں میرے راز دار ہوں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -223,6 +233,7 @@
   },
   {
     "id": "ghazal-10",
+    "slug": "ik-ajab-khauf-mujhe-saare-zamane-se-raha",
     "title": "اک عجب خوف مجھے سارے زمانے سے رہا",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -241,6 +252,7 @@
   },
   {
     "id": "ghazal-11",
+    "slug": "yun-sambhaloon-main-ke-maathe-pe-shikan-aa-na-sake",
     "title": "یوں سنبھالوں میں کہ ماتھے پہ شکن آ نہ سکے",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -261,6 +273,7 @@
   },
   {
     "id": "ghazal-12",
+    "slug": "ik-deep-doosre-ko-jalaye-to-baat-hai",
     "title": "اک دیپ دوسرے کو جلائے تو بات ہے",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -279,6 +292,7 @@
   },
   {
     "id": "ghazal-13",
+    "slug": "aik-ghalti-bohat-bari-kar-li",
     "title": "ایک غلطی بہت بڑی کر لی",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -299,6 +313,7 @@
   },
   {
     "id": "ghazal-14",
+    "slug": "kabhi-tu-mera-yun-to-tha-bhi-nahin",
     "title": "کبھی تو مرا یوں تو تھا بھی نہیں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -319,6 +334,7 @@
   },
   {
     "id": "ghazal-15",
+    "slug": "hamare-mein-aaj-ik-ajab-faasla-tha",
     "title": "ہمارے میں آج اک عجب فاصلہ تھا",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -339,6 +355,7 @@
   },
   {
     "id": "ghazal-16",
+    "slug": "use-mujh-pe-ab-wo-bharosa-kahan-hai",
     "title": "اُسے مجھ پہ اب وہ بھروسہ کہاں ہے",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -357,6 +374,7 @@
   },
   {
     "id": "ghazal-17",
+    "slug": "tumhare-chehre-ki-dilkashi-ko-hum-intihaye-jamaal-samjhen",
     "title": "تمھارے چہرے کی دلکشی کو ہم انتہائے جمال سمجھیں",
     "type": "GHAZAL",
     "stanzaSize": 2,
@@ -383,6 +401,7 @@
   },
   {
     "id": "nazm-1",
+    "slug": "mere-maalik-gunahon-se-mera-daaman-juda-kar-de",
     "title": "دعا",
     "type": "NAZM",
     "stanzaSize": 2,
@@ -399,6 +418,7 @@
   },
   {
     "id": "nazm-2",
+    "slug": "kitne-ranj-o-alam-se-guzare-gaye",
     "title": "شہدائے پشاور کے نام",
     "type": "NAZM",
     "stanzaSize": 4,
@@ -423,6 +443,7 @@
   },
   {
     "id": "nazm-3",
+    "slug": "aik-hi-khaak-se-uthe-hue-do-jism-jinhen",
     "title": "\"میں\" اور \"تُو\"",
     "type": "NAZM",
     "stanzaSize": 4,
@@ -467,6 +488,7 @@
   },
   {
     "id": "nazm-4",
+    "slug": "ab-bhala-tujh-se-kya-hi-main-shikwa-karoon",
     "title": "سپردگی",
     "type": "NAZM",
     "stanzaSize": 4,
@@ -503,6 +525,7 @@
   },
   {
     "id": "nazm-5",
+    "slug": "dukh-bohat-honge-zamane-mein-mohabbat-ke-siwa",
     "title": "محبت کے سوا",
     "type": "NAZM",
     "stanzaSize": 4,
@@ -531,6 +554,7 @@
   },
   {
     "id": "nazm-6",
+    "slug": "yaad-karo-jab-tanhai-mein-haath-hamara-thaama-tha",
     "title": "یاد کرو",
     "type": "NAZM",
     "stanzaSize": 0,
@@ -555,6 +579,7 @@
   },
   {
     "id": "nazm-7",
+    "slug": "ye-tumhari-raahon-ka-dil-jala",
     "title": "دیوانہ",
     "type": "NAZM",
     "stanzaSize": 9,
@@ -599,6 +624,7 @@
   },
   {
     "id": "nazm-8",
+    "slug": "ik-waqt-hua-batlaate-hue-hum-jaan-nichhawar-karte-hain",
     "title": "بے خبر",
     "type": "NAZM",
     "stanzaSize": 7,
@@ -628,6 +654,7 @@
   },
   {
     "id": "nazm-9",
+    "slug": "bohat-door-duniya-se-parda-nasheen-hoon",
     "title": "میت کی فریاد",
     "type": "NAZM",
     "stanzaSize": 2,
@@ -646,6 +673,7 @@
   },
   {
     "id": "qita-1",
+    "slug": "koi-to-dekhe-meri-aankh-mein-utre-gham-ko",
     "title": "ہم سفر",
     "type": "QITA",
     "stanzaSize": 2,
@@ -658,6 +686,7 @@
   },
   {
     "id": "qita-2",
+    "slug": "log-tehwaar-ye-khushiyon-se-manayenge-magar",
     "title": "عید",
     "type": "QITA",
     "stanzaSize": 2,
@@ -670,6 +699,7 @@
   },
   {
     "id": "qita-3",
+    "slug": "koi-kaise-chhor-ke-jaayega",
     "title": "یاد",
     "type": "QITA",
     "stanzaSize": 2,
@@ -682,6 +712,7 @@
   },
   {
     "id": "qita-4",
+    "slug": "abhi-tak-mere-saath-yaadein-hain-us-ki",
     "title": "مہندی",
     "type": "QITA",
     "stanzaSize": 2,
@@ -694,6 +725,7 @@
   },
   {
     "id": "qita-5",
+    "slug": "haakim-e-shehr-ne-ailaan-kiya-hai-sun-lo",
     "title": "آزادیِ رائے",
     "type": "QITA",
     "stanzaSize": 2,

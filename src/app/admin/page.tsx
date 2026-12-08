@@ -230,6 +230,17 @@ export default function AdminPoemsPage() {
                       >
                         {poem.title}
                       </span>
+                      <div className="mt-0.5 text-xs font-normal font-mono truncate">
+                        {poem.slug ? (
+                          <a href={`/${poem.slug}`} target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-blue-600">
+                            /{poem.slug}
+                          </a>
+                        ) : (
+                          <Link href={`/admin/poem/${poem.id}`} className="text-amber-600 hover:underline">
+                            Add Roman Urdu first line →
+                          </Link>
+                        )}
+                      </div>
                     </td>
 
                     {/* Type badge */}

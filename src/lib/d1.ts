@@ -12,6 +12,7 @@ import type { Poem } from './types';
 
 interface D1Row {
   id: string;
+  slug?: string | null; // added by scripts/add-slugs.mjs
   title: string;
   type: 'GHAZAL' | 'NAZM' | 'QITA';
   stanza_size: number;
@@ -70,6 +71,7 @@ async function d1Query<T = Record<string, unknown>>(
 function parseRow(row: D1Row): Poem {
   return {
     id: row.id,
+    slug: row.slug ?? null,
     title: row.title,
     type: row.type,
     stanzaSize: row.stanza_size,
@@ -91,6 +93,24 @@ export async function getPoemById(id: string): Promise<Poem | null> {
   return rows.length ? parseRow(rows[0]) : null;
 }
 
+export async function getPoemBySlug(slug: string): Promise<Poem | null> {
+  const rows = await d1Query<D1Row>('SELECT * FROM poems WHERE slug = ? OR id = ? LIMIT 1', [slug, slug]);
+  return rows.length ? parseRow(rows[0]) : null;
+}
+
+/** Returns `slug`, or `slug-2`, `slug-3`… if another poem already uses it. */
+export async function uniqueSlug(slug: string, exceptId?: string): Promise<string> {
+  const rows = await d1Query<{ slug: string }>(
+    "SELECT slug FROM poems WHERE (slug = ? OR slug LIKE ?) AND id != ?",
+    [slug, `${slug}-%`, exceptId ?? '']
+  );
+  const taken = new Set(rows.map((r) => r.slug));
+  if (!taken.has(slug)) return slug;
+  let n = 2;
+  while (taken.has(`${slug}-${n}`)) n++;
+  return `${slug}-${n}`;
+}
+
 // ─── Admin write API ──────────────────────────────────────────────────────────
 
 export async function createPoem(poem: Omit<Poem, 'sort_order'>): Promise<void> {
@@ -100,8 +120,8 @@ export async function createPoem(poem: Omit<Poem, 'sort_order'>): Promise<void> 
   const maxOrder = maxRows[0]?.max_order ?? -1;
 
   await d1Query(
-    'INSERT INTO poems (id, title, type, stanza_size, sort_order, date, lines) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [poem.id, poem.title, poem.type, poem.stanzaSize, maxOrder + 1, poem.date, JSON.stringify(poem.lines)]
+    'INSERT INTO poems (id, slug, title, type, stanza_size, sort_order, date, lines) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [poem.id, poem.slug, poem.title, poem.type, poem.stanzaSize, maxOrder + 1, poem.date, JSON.stringify(poem.lines)]
   );
 }
 
@@ -109,6 +129,7 @@ export async function updatePoem(id: string, patch: Partial<Omit<Poem, 'id'>>): 
   const sets: string[] = [];
   const params: (string | number | null)[] = [];
 
+  if (patch.slug !== undefined)       { sets.push('slug = ?');        params.push(patch.slug); }
   if (patch.title !== undefined)      { sets.push('title = ?');       params.push(patch.title); }
   if (patch.type !== undefined)       { sets.push('type = ?');        params.push(patch.type); }
   if (patch.stanzaSize !== undefined) { sets.push('stanza_size = ?'); params.push(patch.stanzaSize); }

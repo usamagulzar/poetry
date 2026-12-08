@@ -8,12 +8,13 @@ for (let i = 0; i < poems.length; i++) {
   const stanzaSize = p.stanzaSize ?? (p.type === 'NAZM' ? 0 : 2);
   const escapeStr = (s) => (s ? s.replace(/'/g, "''") : '');
   const id = escapeStr(p.id);
+  const slugVal = p.slug ? `'${escapeStr(p.slug)}'` : 'NULL';
   const title = escapeStr(p.title);
   const type = escapeStr(p.type);
   const dateVal = p.date ? `'${escapeStr(p.date)}'` : 'NULL';
   const linesJson = escapeStr(JSON.stringify(p.lines));
   
-  sql += `INSERT OR REPLACE INTO poems (id, title, type, stanza_size, sort_order, date, lines) VALUES ('${id}', '${title}', '${type}', ${stanzaSize}, ${i}, ${dateVal}, '${linesJson}');\n`;
+  sql += `INSERT OR REPLACE INTO poems (id, slug, title, type, stanza_size, sort_order, date, lines) VALUES ('${id}', ${slugVal}, '${title}', '${type}', ${stanzaSize}, ${i}, ${dateVal}, '${linesJson}');\n`;
 }
 
 fs.writeFileSync('scripts/seed.sql', sql, 'utf8');

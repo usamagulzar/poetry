@@ -2,6 +2,8 @@
 
 export interface Poem {
   id: string;
+  /** Link name made from the first line in Roman Urdu, e.g. "jo-tum-se-bichhre". */
+  slug: string | null;
   title: string;
   type: 'GHAZAL' | 'NAZM' | 'QITA';
   stanzaSize: number;

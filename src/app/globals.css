@@ -122,11 +122,6 @@ body {
   transform: scale(0.9);
   opacity: 0.4;
 }
-@media (prefers-reduced-motion: reduce) {
-  .poem-slide {
-    transition: none;
-  }
-}
 
 /* Soft fade at the top/bottom of a scrolling poem */
 .poem-scroll {

@@ -5,6 +5,7 @@ import PoemImageDialog from './PoemImageDialog';
 
 type Poetry = {
   id: string;
+  slug?: string | null;
   title: string;
   type: string;
   stanzaSize?: number;
@@ -15,6 +16,8 @@ type Poetry = {
 type Props = {
   data: Poetry[];
   tags: string[];
+  /** Poem to open first (from its own link, e.g. /jo-tum-se-bichhre). */
+  initialId?: string;
 };
 
 const POET = 'اسامہ گلزار';
@@ -37,6 +40,9 @@ const normalizeUrdu = (text: string) =>
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+
+// A poem's link: its Roman Urdu slug, or its id until one is set.
+const linkOf = (poetry: Poetry) => poetry.slug || poetry.id;
 
 const stanzaSizeOf = (poetry: Poetry) => poetry.stanzaSize ?? (poetry.type === 'NAZM' ? 0 : 2);
 
@@ -212,9 +218,9 @@ function PoemCard({
 
 /* ───────────────────────── Main ───────────────────────── */
 
-export default function PoetryFilter({ data, tags }: Props) {
+export default function PoetryFilter({ data, tags, initialId }: Props) {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(initialId ?? null);
   const [query, setQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [flash, setFlash] = useState<{ id: string; text: string } | null>(null);
@@ -265,15 +271,53 @@ export default function PoetryFilter({ data, tags }: Props) {
   const slideEls = () =>
     Array.from(trackRef.current?.querySelectorAll<HTMLElement>('[data-slide]') ?? []);
 
-  const goTo = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
-    const track = trackRef.current;
-    const slide = track?.querySelectorAll<HTMLElement>('[data-slide]')[index];
-    if (!track || !slide) return;
-    const t = track.getBoundingClientRect();
-    const s = slide.getBoundingClientRect();
-    const delta = s.left + s.width / 2 - (t.left + t.width / 2);
-    track.scrollBy({ left: delta, behavior });
+  // Slides glide with our own animation rather than the browser's smooth
+  // scrolling, which some systems turn off (and then poems jump instantly).
+  const anim = useRef<{ frame: number; target: number } | null>(null);
+
+  const stopAnim = useCallback(() => {
+    if (!anim.current) return;
+    cancelAnimationFrame(anim.current.frame);
+    anim.current = null;
+    if (trackRef.current) trackRef.current.style.scrollSnapType = '';
   }, []);
+
+  const goTo = useCallback(
+    (index: number, behavior: 'smooth' | 'auto' = 'smooth') => {
+      const track = trackRef.current;
+      const slide = track?.querySelectorAll<HTMLElement>('[data-slide]')[index];
+      if (!track || !slide) return;
+      stopAnim();
+      const t = track.getBoundingClientRect();
+      const s = slide.getBoundingClientRect();
+      const delta = s.left + s.width / 2 - (t.left + t.width / 2);
+
+      if (behavior === 'auto' || Math.abs(delta) < 1) {
+        track.style.scrollSnapType = '';
+        track.scrollLeft += delta;
+        return;
+      }
+
+      const start = track.scrollLeft;
+      const duration = Math.min(850, 480 + Math.abs(delta) * 0.04);
+      const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+      const t0 = performance.now();
+      track.style.scrollSnapType = 'none';
+
+      const step = (now: number) => {
+        const p = Math.min(1, (now - t0) / duration);
+        track.scrollLeft = start + delta * ease(p);
+        if (p < 1) {
+          anim.current = { frame: requestAnimationFrame(step), target: index };
+        } else {
+          anim.current = null;
+          track.style.scrollSnapType = '';
+        }
+      };
+      anim.current = { frame: requestAnimationFrame(step), target: index };
+    },
+    [stopAnim]
+  );
 
   // Keep the active poem centred whenever the visible list changes.
   useIsoLayoutEffect(() => {
@@ -310,11 +354,17 @@ export default function PoetryFilter({ data, tags }: Props) {
       });
     };
     track.addEventListener('scroll', onScroll, { passive: true });
+    // The reader takes over: stop any running glide.
+    const interrupt = () => stopAnim();
+    track.addEventListener('wheel', interrupt, { passive: true });
+    track.addEventListener('touchstart', interrupt, { passive: true });
     return () => {
       track.removeEventListener('scroll', onScroll);
+      track.removeEventListener('wheel', interrupt);
+      track.removeEventListener('touchstart', interrupt);
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [stopAnim]);
 
   // Mouse: drag sideways to change poem, drag up/down to scroll the poem.
   // (Touch uses the browser's native scrolling, which already does both.)
@@ -336,6 +386,7 @@ export default function PoetryFilter({ data, tags }: Props) {
     const track = trackRef.current;
     if (!track) return;
     const box = (e.target as HTMLElement).closest<HTMLElement>('[data-poetry-scroll]');
+    stopAnim();
     drag.current = {
       x: e.clientX,
       y: e.clientY,
@@ -375,9 +426,6 @@ export default function PoetryFilter({ data, tags }: Props) {
     // RTL: the next poem sits to the left, so dragging right brings it in.
     const step = Math.abs(dx) > 50 ? (dx > 0 ? 1 : -1) : 0;
     goTo(Math.min(filteredData.length - 1, Math.max(0, d.index + step)));
-    window.setTimeout(() => {
-      track.style.scrollSnapType = '';
-    }, 450);
   };
 
   // A drag should not count as a click on the card.
@@ -405,7 +453,8 @@ export default function PoetryFilter({ data, tags }: Props) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         // RTL: left = next, right = previous.
         e.preventDefault();
-        const next = indexRef.current + (e.key === 'ArrowLeft' ? 1 : -1);
+        const from = anim.current?.target ?? indexRef.current;
+        const next = from + (e.key === 'ArrowLeft' ? 1 : -1);
         if (next >= 0 && next < lengthRef.current) goTo(next);
         return;
       }
@@ -422,13 +471,15 @@ export default function PoetryFilter({ data, tags }: Props) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goTo]);
 
-  /* ── Deep links: /#poem-id opens that poem, and the address follows along ── */
+  /* ── Links: each poem has its own address (/jo-tum-se-bichhre…) ── */
+  // Old-style links (/#ghazal-1) still open the right poem.
   const centerOnLoad = useRef<string | null>(null);
   useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1));
-    if (id && data.some((item) => item.id === id)) {
-      centerOnLoad.current = id;
-      setActiveId(id);
+    const hash = decodeURIComponent(window.location.hash.slice(1));
+    const match = hash && data.find((item) => item.id === hash || item.slug === hash);
+    if (match) {
+      centerOnLoad.current = match.id;
+      setActiveId(match.id);
     }
   }, [data]);
 
@@ -438,8 +489,11 @@ export default function PoetryFilter({ data, tags }: Props) {
       goTo(currentIndex, 'auto');
     }
     // Only write the address once the reader has moved off the first poem.
-    if (activeId && currentPoem && window.location.hash.slice(1) !== encodeURIComponent(currentPoem.id)) {
-      window.history.replaceState(null, '', `#${encodeURIComponent(currentPoem.id)}`);
+    if (activeId && currentPoem) {
+      const path = `/${encodeURIComponent(linkOf(currentPoem))}`;
+      if (window.location.pathname !== path || window.location.hash) {
+        window.history.replaceState(window.history.state, '', path);
+      }
     }
   }, [activeId, currentPoem, currentIndex, goTo]);
 
@@ -465,7 +519,7 @@ export default function PoetryFilter({ data, tags }: Props) {
   };
 
   const handleShare = async (poetry: Poetry) => {
-    const url = `${window.location.origin}${window.location.pathname}#${encodeURIComponent(poetry.id)}`;
+    const url = `${window.location.origin}/${encodeURIComponent(linkOf(poetry))}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: `${headingOf(poetry)} — ${POET}`, url });
@@ -535,7 +589,11 @@ export default function PoetryFilter({ data, tags }: Props) {
     return (
       <button
         type="button"
-        onClick={() => goTo(currentIndex + (which === 'next' ? 1 : -1))}
+        onClick={() => {
+          const from = anim.current?.target ?? currentIndex;
+          const next = from + (which === 'next' ? 1 : -1);
+          if (next >= 0 && next < filteredData.length) goTo(next);
+        }}
         disabled={!enabled}
         aria-label={which === 'next' ? 'اگلا' : 'پچھلا'}
         className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-sm transition-all hover:border-[var(--primary)]/50 hover:text-[var(--primary)] disabled:pointer-events-none disabled:opacity-0"
