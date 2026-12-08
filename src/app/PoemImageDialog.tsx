@@ -1,0 +1,253 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  DESIGNS,
+  PALETTES,
+  SIZES,
+  drawDesignThumb,
+  drawPoemImage,
+  type Design,
+  type Palette,
+  type PoemForImage,
+} from '@/lib/poemImage';
+
+type Props = {
+  poem: PoemForImage;
+  fileName: string;
+  onClose: () => void;
+};
+
+// The font that next/font registered for Nastaliq, read from the page itself.
+function nastaliqFamily() {
+  const probe = document.createElement('span');
+  probe.className = 'nastaliq';
+  probe.style.position = 'absolute';
+  probe.style.visibility = 'hidden';
+  document.body.appendChild(probe);
+  const family = getComputedStyle(probe).fontFamily;
+  probe.remove();
+  return family || 'serif';
+}
+
+function DesignThumb({ design, palette, active, onClick }: { design: Design; palette: Palette; active: boolean; onClick: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (ref.current) drawDesignThumb(ref.current, design, palette);
+  }, [design, palette]);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className="group flex flex-col items-center gap-1"
+    >
+      <canvas
+        ref={ref}
+        width={108}
+        height={135}
+        className={`w-full rounded-lg border transition-all ${
+          active
+            ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/30'
+            : 'border-[var(--border)] group-hover:border-[var(--muted)]'
+        }`}
+      />
+      <span
+        className={`nastaliq text-[0.78rem] leading-[2.1] ${active ? 'text-[var(--foreground)]' : 'text-[var(--muted)]'}`}
+      >
+        {design.name}
+      </span>
+    </button>
+  );
+}
+
+export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
+  const [palette, setPalette] = useState<Palette>(PALETTES[0]);
+  const [design, setDesign] = useState<Design>(DESIGNS[1]);
+  // Long poems read better on a tall story-sized image.
+  const [size, setSize] = useState(poem.lines.length > 14 ? SIZES[2] : SIZES[0]);
+  const [family, setFamily] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [canShareFiles, setCanShareFiles] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  // Wait for the Nastaliq font before drawing, or the canvas would use a fallback.
+  useEffect(() => {
+    const fam = nastaliqFamily();
+    document.fonts.load(`40px ${fam}`, 'غزل').finally(() => setFamily(fam));
+    try {
+      const test = new File([new Blob()], 't.png', { type: 'image/png' });
+      setCanShareFiles(!!navigator.canShare?.({ files: [test] }));
+    } catch {
+      setCanShareFiles(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (family && canvasRef.current) drawPoemImage(canvasRef.current, poem, { palette, design, size, fontFamily: family });
+  }, [family, poem, palette, design, size]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  const toBlob = () =>
+    new Promise<Blob | null>((resolve) => canvasRef.current?.toBlob(resolve, 'image/png') ?? resolve(null));
+
+  const download = async () => {
+    setBusy(true);
+    const blob = await toBlob();
+    setBusy(false);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${fileName}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const share = async () => {
+    setBusy(true);
+    const blob = await toBlob();
+    setBusy(false);
+    if (!blob) return;
+    try {
+      await navigator.share({ files: [new File([blob], `${fileName}.png`, { type: 'image/png' })] });
+    } catch {
+      /* cancelled */
+    }
+  };
+
+  const label = 'nastaliq m-0 mb-1 text-[0.85rem] leading-[2.2] text-[var(--muted)]';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 backdrop-blur-[2px] sm:items-center sm:p-6"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="تصویر بنائیں"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[1.75rem] border border-[var(--border)] bg-[var(--surface)] shadow-2xl sm:max-w-4xl sm:flex-row sm:rounded-[1.75rem]"
+      >
+        {/* Preview */}
+        <div className="flex min-h-0 shrink-0 items-center justify-center bg-[var(--background)] p-4 sm:flex-1 sm:p-8">
+          <canvas
+            ref={canvasRef}
+            className="h-auto max-h-[38dvh] w-auto max-w-full rounded-xl shadow-[0_12px_40px_-12px_rgba(0,0,0,0.35)] sm:max-h-[78dvh]"
+          />
+        </div>
+
+        {/* Options */}
+        <div className="flex min-h-0 w-full flex-col sm:w-[22rem]">
+          <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-1.5">
+            <h2 className="nastaliq m-0 pt-1 text-[1.15rem] leading-[2.3] text-[var(--foreground)]">تصویر بنائیں</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="بند کریں"
+              className="-me-2 grid h-9 w-9 place-items-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--foreground)]/5 hover:text-[var(--foreground)]"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <section>
+              <p className={label}>رنگ</p>
+              <div className="grid grid-cols-5 gap-2.5">
+                {PALETTES.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    title={p.name}
+                    aria-label={p.name}
+                    aria-pressed={p.id === palette.id}
+                    onClick={() => setPalette(p)}
+                    className={`relative aspect-square overflow-hidden rounded-full border transition-all ${
+                      p.id === palette.id
+                        ? 'scale-105 border-[var(--primary)] ring-2 ring-[var(--primary)]/35 ring-offset-2 ring-offset-[var(--surface)]'
+                        : 'border-[var(--border)] hover:scale-105'
+                    }`}
+                    style={{ background: `linear-gradient(135deg, ${p.bg} 0 55%, ${p.accent} 55% 100%)` }}
+                  >
+                    <span className="absolute inset-[30%] rounded-full" style={{ background: p.ink, opacity: 0.85 }} />
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <p className={label}>ڈیزائن</p>
+              <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-3">
+                {DESIGNS.map((d) => (
+                  <DesignThumb key={d.id} design={d} palette={palette} active={d.id === design.id} onClick={() => setDesign(d)} />
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <p className={label}>ناپ</p>
+              <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--border)] p-1">
+                {SIZES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSize(s)}
+                    aria-pressed={s.id === size.id}
+                    className={`nastaliq rounded-full pt-1 text-[0.85rem] leading-[2.1] transition-colors ${
+                      s.id === size.id ? 'bg-[var(--foreground)] text-[var(--background)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <div className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-3">
+            <button
+              type="button"
+              onClick={download}
+              disabled={!family || busy}
+              className="nastaliq flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--primary)] pt-1 text-[1rem] leading-[2.4] text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:text-[#121212]"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M5 19h14" />
+              </svg>
+              ڈاؤن لوڈ کریں
+            </button>
+            {canShareFiles && (
+              <button
+                type="button"
+                onClick={share}
+                disabled={!family || busy}
+                className="nastaliq rounded-full border border-[var(--border)] px-5 pt-1 text-[1rem] leading-[2.4] text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 disabled:opacity-50"
+              >
+                شیئر
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

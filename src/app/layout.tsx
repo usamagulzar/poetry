@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -13,6 +13,13 @@ export const metadata: Metadata = {
   description: "A minimal Urdu poetry portfolio",
 };
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f3f0" },
+    { media: "(prefers-color-scheme: dark)", color: "#121212" },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -21,7 +28,7 @@ export default function RootLayout({
   return (
     <html lang="ur" dir="rtl" className="h-full">
       <body className={`h-full w-full overflow-hidden flex flex-col bg-[var(--background)] ${mehrNastaliq.variable}`} suppressHydrationWarning>
-        <div className="flex-1 w-full flex flex-col pb-2 min-h-0">
+        <div className="flex-1 w-full flex flex-col min-h-0">
           {children}
         </div>
       </body>

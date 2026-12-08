@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PoemImageDialog from './PoemImageDialog';
 
 type Poetry = {
   id: string;
@@ -11,67 +12,16 @@ type Poetry = {
   lines: string[];
 };
 
-function ScrollablePoetryContent({ poetry }: { poetry: Poetry }) {
-  const contentRef = useRef<HTMLDivElement>(null);
-  const isDragging = useRef(false);
-  const startY = useRef(0);
-  const scrollTop = useRef(0);
+type Props = {
+  data: Poetry[];
+  tags: string[];
+};
 
-  const stanzaSize = poetry.stanzaSize ?? (poetry.type === 'NAZM' ? 0 : 2);
+const POET = 'اسامہ گلزار';
+const TEA_URL = 'https://pay.usamagulzar.com';
 
-  const onMouseDown = (e: React.MouseEvent) => {
-    isDragging.current = true;
-    startY.current = e.pageY - (contentRef.current?.offsetTop || 0);
-    scrollTop.current = contentRef.current?.scrollTop || 0;
-  };
-
-  const onMouseLeaveOrUp = () => {
-    isDragging.current = false;
-  };
-
-  const onMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging.current || !contentRef.current) return;
-    e.preventDefault();
-    const y = e.pageY - (contentRef.current.offsetTop || 0);
-    const walk = (y - startY.current) * 1.5;
-    contentRef.current.scrollTop = scrollTop.current - walk;
-  };
-
-  return (
-    <div
-      ref={contentRef}
-      data-poetry-scroll
-      onMouseDown={onMouseDown}
-      onMouseLeave={onMouseLeaveOrUp}
-      onMouseUp={onMouseLeaveOrUp}
-      onMouseMove={onMouseMove}
-      className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-6 cursor-grab active:cursor-grabbing select-none"
-    >
-      <div className="min-h-full w-full flex flex-col items-center justify-center">
-        <table className="poetry-table">
-          <tbody>
-            {poetry.lines.map((line, index) => {
-              const hasStanzaGap =
-                stanzaSize > 0 &&
-                (index + 1) % stanzaSize === 0 &&
-                index !== poetry.lines.length - 1;
-
-              return (
-                <tr key={index}>
-                  <td style={hasStanzaGap ? { paddingBottom: '1.5rem' } : undefined}>
-                    {line}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-
+// useLayoutEffect warns during server rendering; fall back to useEffect there.
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const toUrduDigits = (n: number) =>
   String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
@@ -80,7 +30,7 @@ const toUrduDigits = (n: number) =>
 // Arabic/Urdu letter variants that look alike on different keyboards.
 const normalizeUrdu = (text: string) =>
   text
-    .replace(/[\u0640\u064B-\u065F\u0670]/g, '')
+    .replace(/[ـً-ٰٟ]/g, '')
     .replace(/[يىئ]/g, 'ی')
     .replace(/ك/g, 'ک')
     .replace(/[هۃ]/g, 'ہ')
@@ -88,85 +38,221 @@ const normalizeUrdu = (text: string) =>
     .trim()
     .toLowerCase();
 
-type Props = {
-  data: Poetry[];
-  tags: string[];
-};
+const stanzaSizeOf = (poetry: Poetry) => poetry.stanzaSize ?? (poetry.type === 'NAZM' ? 0 : 2);
 
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { EffectCoverflow, Navigation, Keyboard } from 'swiper/modules';
+const TAG_PLURAL: Record<string, string> = { GHAZAL: 'غزلیات', NAZM: 'نظمیں', QITA: 'قطعات' };
+const TAG_SINGULAR: Record<string, string> = { GHAZAL: 'غزل', NAZM: 'نظم', QITA: 'قطعہ' };
+const pluralName = (tag: string) => TAG_PLURAL[tag] ?? tag;
+// Ghazals have no title of their own, so the card simply says غزل.
+const headingOf = (poetry: Poetry) => (poetry.type === 'GHAZAL' ? 'غزل' : poetry.title);
+const singularName = (tag: string) => TAG_SINGULAR[tag] ?? tag;
 
-import 'swiper/css';
-import 'swiper/css/effect-coverflow';
-import 'swiper/css/navigation';
-import 'swiper/css/keyboard';
+/* ───────────────────────── Icons ───────────────────────── */
+
+type IconProps = { size?: number; className?: string; strokeWidth?: number };
+const Svg = ({ size = 18, className, strokeWidth = 1.8, children }: IconProps & { children: React.ReactNode }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+);
+const SearchIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </Svg>
+);
+const CloseIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </Svg>
+);
+const CopyIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="9" y="9" width="12" height="12" rx="2.5" />
+    <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" />
+  </Svg>
+);
+const CheckIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 6 9 17l-5-5" />
+  </Svg>
+);
+const ShareIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+    <path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12" />
+  </Svg>
+);
+const ImageIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="3" width="18" height="18" rx="3" />
+    <circle cx="9" cy="9" r="1.75" />
+    <path d="m21 15-4.5-4.5L6 21" />
+  </Svg>
+);
+const HeartIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+  </Svg>
+);
+const ChevronIcon = ({ dir, ...p }: IconProps & { dir: 'left' | 'right' }) => (
+  <Svg {...p}>
+    <path d={dir === 'left' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
+  </Svg>
+);
+
+/* Small ornament: line · diamond · line */
+const Ornament = ({ className = '' }: { className?: string }) => (
+  <div className={`flex items-center gap-2.5 ${className}`} aria-hidden="true">
+    <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[var(--border)]" />
+    <span className="h-1.5 w-1.5 rotate-45 bg-[var(--primary)] opacity-80" />
+    <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[var(--border)]" />
+  </div>
+);
+
+/* ───────────────────────── Poem card ───────────────────────── */
+
+function PoemCard({
+  poetry,
+  copied,
+  onCopy,
+  onShare,
+  onImage,
+}: {
+  poetry: Poetry;
+  copied: boolean;
+  onCopy: () => void;
+  onShare: () => void;
+  onImage: () => void;
+}) {
+  const stanzaSize = stanzaSizeOf(poetry);
+
+  return (
+    <article className="poem-card relative flex max-h-full w-full flex-col overflow-hidden rounded-[1.75rem]">
+      {poetry.type !== 'GHAZAL' && (
+        <span className="nastaliq absolute end-0 top-0 rounded-es-2xl bg-[var(--primary)]/10 px-4 pt-1 text-[0.8rem] leading-[2.1] text-[var(--primary)]">
+          {singularName(poetry.type)}
+        </span>
+      )}
+      <header className="shrink-0 px-14 pt-3 sm:pt-4">
+        <h2
+          className={`nastaliq m-0 text-center leading-[1.9] ${
+            poetry.type === 'GHAZAL'
+              ? 'text-[1.35rem] text-[var(--primary)] sm:text-[1.55rem]'
+              : 'text-[1.3rem] text-[var(--foreground)] sm:text-[1.5rem]'
+          }`}
+        >
+          {headingOf(poetry)}
+        </h2>
+        <Ornament className="mx-auto w-40" />
+      </header>
+
+      <div data-poetry-scroll className="poem-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-4 sm:px-10">
+        <div className="flex min-h-full w-full flex-col items-center justify-center">
+          <table className="poetry-table">
+            <tbody>
+              {poetry.lines.map((line, index) => {
+                const hasStanzaGap =
+                  stanzaSize > 0 && (index + 1) % stanzaSize === 0 && index !== poetry.lines.length - 1;
+                return (
+                  <tr key={index}>
+                    <td style={hasStanzaGap ? { paddingBottom: '1.5rem' } : undefined}>{line}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <footer className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t border-[var(--border)] px-3 py-1 sm:px-4">
+        <span />
+        <span className="nastaliq pt-1 text-center !text-[0.9rem] leading-[2.2] text-[var(--muted)]">{POET}</span>
+        <div className="flex items-center justify-self-end">
+          {[
+            { label: 'تصویر بنائیں', onClick: onImage, icon: <ImageIcon size={17} />, active: false },
+            { label: 'شیئر کریں', onClick: onShare, icon: <ShareIcon size={17} />, active: false },
+            {
+              label: copied ? 'نقل ہو گئی' : 'نقل کریں',
+              onClick: onCopy,
+              icon: copied ? <CheckIcon size={17} strokeWidth={2.2} /> : <CopyIcon size={17} />,
+              active: copied,
+            },
+          ].map((b) => (
+            <button
+              key={b.label}
+              type="button"
+              onClick={b.onClick}
+              title={b.label}
+              aria-label={b.label}
+              className={`grid h-9 w-9 place-items-center rounded-full transition-colors hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] ${
+                b.active ? 'text-[var(--primary)]' : 'text-[var(--muted)]'
+              }`}
+            >
+              {b.icon}
+            </button>
+          ))}
+        </div>
+      </footer>
+    </article>
+  );
+}
+
+/* ───────────────────────── Main ───────────────────────── */
 
 export default function PoetryFilter({ data, tags }: Props) {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const swiperRef = useRef<{
-    slides: HTMLElement[];
-    activeIndex: number;
-    slideTo: (index: number, speed?: number) => void;
-  } | null>(null);
-
-  const handleCopy = (poetry: Poetry) => {
-    const stanzaSize = poetry.stanzaSize ?? (poetry.type === 'NAZM' ? 0 : 2);
-    let formattedLines = "";
-    
-    poetry.lines.forEach((line, index) => {
-      formattedLines += line;
-      if (index !== poetry.lines.length - 1) {
-        formattedLines += "\n";
-        if (stanzaSize > 0 && (index + 1) % stanzaSize === 0) {
-          formattedLines += "\n";
-        }
-      }
-    });
-
-    const text = `${poetry.title}\n\n${formattedLines}\n\nاسامہ گلزار`;
-    navigator.clipboard.writeText(text);
-    setCopiedId(poetry.id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const searchIndex = useMemo(
+  const [flash, setFlash] = useState<{ id: string; text: string } | null>(null);
+  const [imagePoem, setImagePoem] = useState<Poetry | null>(null);
+  const imageData = useMemo(
     () =>
-      new Map(
-        data.map((item) => [item.id, normalizeUrdu(`${item.title} ${item.lines.join(' ')}`)])
-      ),
+      imagePoem && {
+        poem: { heading: headingOf(imagePoem), lines: imagePoem.lines, stanzaSize: stanzaSizeOf(imagePoem), poet: POET },
+        fileName: `${headingOf(imagePoem)} - ${POET}`,
+      },
+    [imagePoem]
+  );
+
+  const trackRef = useRef<HTMLDivElement>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /* ── Filtering ── */
+  const searchIndex = useMemo(
+    () => new Map(data.map((item) => [item.id, normalizeUrdu(`${item.title} ${item.lines.join(' ')}`)])),
     [data]
   );
   const normalizedQuery = normalizeUrdu(query);
   const matchesQuery = (item: Poetry, q: string = normalizedQuery) =>
     !q || (searchIndex.get(item.id) ?? '').includes(q);
 
-  const filteredData = data.filter(
-    (item) => (!selectedTag || item.type === selectedTag) && matchesQuery(item)
-  );
+  const filteredData = data.filter((item) => (!selectedTag || item.type === selectedTag) && matchesQuery(item));
   const countFor = (tag: string | null) =>
     data.filter((item) => (!tag || item.type === tag) && matchesQuery(item)).length;
 
-  const currentIndex = Math.max(
-    0,
-    filteredData.findIndex((item) => item.id === activeId)
-  );
+  const currentIndex = Math.max(0, filteredData.findIndex((item) => item.id === activeId));
   const currentPoem: Poetry | undefined = filteredData[currentIndex];
-  const initialSlide = currentIndex;
-  // The slider only remounts when the visible list really changes.
-  const swiperKey = filteredData.map((item) => item.id).join('|') || 'empty';
+  const listKey = filteredData.map((item) => item.id).join('|');
 
   // When the category or search changes, stay on the poem being read if it is
   // still in the list; otherwise start from the first poem of the new list.
   const applyFilter = (tag: string | null, q: string) => {
     const nq = normalizeUrdu(q);
-    const next = data.filter(
-      (item) => (!tag || item.type === tag) && matchesQuery(item, nq)
-    );
+    const next = data.filter((item) => (!tag || item.type === tag) && matchesQuery(item, nq));
     const keep = next.find((item) => item.id === currentPoem?.id) ?? next[0];
     setActiveId(keep?.id ?? null);
     setSelectedTag(tag);
@@ -174,42 +260,244 @@ export default function PoetryFilter({ data, tags }: Props) {
   };
   const selectTag = (tag: string | null) => applyFilter(tag, query);
   const onSearch = (q: string) => applyFilter(selectedTag, q);
-  const goTo = (index: number) => swiperRef.current?.slideTo(index);
 
-  // Progress bar sections: runs of the same category (so "All" shows where one
-  // category ends and the next begins).
-  const segments: {
-    key: string;
-    type: string;
-    start: number;
-    items: { id: string; title: string }[];
-  }[] = [];
+  /* ── Slider ── */
+  const slideEls = () =>
+    Array.from(trackRef.current?.querySelectorAll<HTMLElement>('[data-slide]') ?? []);
+
+  const goTo = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
+    const track = trackRef.current;
+    const slide = track?.querySelectorAll<HTMLElement>('[data-slide]')[index];
+    if (!track || !slide) return;
+    const t = track.getBoundingClientRect();
+    const s = slide.getBoundingClientRect();
+    const delta = s.left + s.width / 2 - (t.left + t.width / 2);
+    track.scrollBy({ left: delta, behavior });
+  }, []);
+
+  // Keep the active poem centred whenever the visible list changes.
+  useIsoLayoutEffect(() => {
+    goTo(currentIndex, 'auto');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listKey]);
+
+  // Follow the scroll position to know which poem is in the middle.
+  const listRef = useRef(filteredData);
+  useEffect(() => {
+    listRef.current = filteredData;
+  });
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const t = track.getBoundingClientRect();
+        const mid = t.left + t.width / 2;
+        let best = -1;
+        let bestDist = Infinity;
+        slideEls().forEach((el, i) => {
+          const r = el.getBoundingClientRect();
+          const d = Math.abs(r.left + r.width / 2 - mid);
+          if (d < bestDist) {
+            bestDist = d;
+            best = i;
+          }
+        });
+        const item = listRef.current[best];
+        if (item) setActiveId((prev) => (prev === item.id ? prev : item.id));
+      });
+    };
+    track.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      track.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  // Mouse: drag sideways to change poem, drag up/down to scroll the poem.
+  // (Touch uses the browser's native scrolling, which already does both.)
+  const drag = useRef<{
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+    index: number;
+    box: HTMLElement | null;
+    axis: 'x' | 'y' | null;
+  } | null>(null);
+  const dragged = useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    dragged.current = false;
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, a, input')) return;
+    const track = trackRef.current;
+    if (!track) return;
+    const box = (e.target as HTMLElement).closest<HTMLElement>('[data-poetry-scroll]');
+    drag.current = {
+      x: e.clientX,
+      y: e.clientY,
+      left: track.scrollLeft,
+      top: box?.scrollTop ?? 0,
+      index: currentIndex,
+      box,
+      axis: null,
+    };
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const track = trackRef.current;
+    if (!d || !track) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.axis) {
+      if (Math.hypot(dx, dy) < 6) return;
+      d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      dragged.current = true;
+      track.setPointerCapture(e.pointerId);
+      if (d.axis === 'x') track.style.scrollSnapType = 'none';
+    }
+    if (d.axis === 'x') track.scrollLeft = d.left - dx;
+    else if (d.box) d.box.scrollTop = d.top - dy * 1.5;
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    const track = trackRef.current;
+    if (!d || !track) return;
+    if (track.hasPointerCapture(e.pointerId)) track.releasePointerCapture(e.pointerId);
+    if (d.axis !== 'x') return;
+    const dx = e.clientX - d.x;
+    // RTL: the next poem sits to the left, so dragging right brings it in.
+    const step = Math.abs(dx) > 50 ? (dx > 0 ? 1 : -1) : 0;
+    goTo(Math.min(filteredData.length - 1, Math.max(0, d.index + step)));
+    window.setTimeout(() => {
+      track.style.scrollSnapType = '';
+    }, 450);
+  };
+
+  // A drag should not count as a click on the card.
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (!dragged.current) return;
+    dragged.current = false;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
+  /* ── Keyboard ── */
+  const indexRef = useRef(currentIndex);
+  const lengthRef = useRef(filteredData.length);
+  useEffect(() => {
+    indexRef.current = currentIndex;
+    lengthRef.current = filteredData.length;
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        // RTL: left = next, right = previous.
+        e.preventDefault();
+        const next = indexRef.current + (e.key === 'ArrowLeft' ? 1 : -1);
+        if (next >= 0 && next < lengthRef.current) goTo(next);
+        return;
+      }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const slide = slideEls()[indexRef.current];
+        const box = slide?.querySelector<HTMLElement>('[data-poetry-scroll]');
+        if (!box) return;
+        e.preventDefault();
+        const step = Math.max(80, box.clientHeight * 0.35);
+        box.scrollBy({ top: e.key === 'ArrowDown' ? step : -step, behavior: e.repeat ? 'auto' : 'smooth' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goTo]);
+
+  /* ── Deep links: /#poem-id opens that poem, and the address follows along ── */
+  const centerOnLoad = useRef<string | null>(null);
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id && data.some((item) => item.id === id)) {
+      centerOnLoad.current = id;
+      setActiveId(id);
+    }
+  }, [data]);
+
+  useEffect(() => {
+    if (centerOnLoad.current && currentPoem?.id === centerOnLoad.current) {
+      centerOnLoad.current = null;
+      goTo(currentIndex, 'auto');
+    }
+    // Only write the address once the reader has moved off the first poem.
+    if (activeId && currentPoem && window.location.hash.slice(1) !== encodeURIComponent(currentPoem.id)) {
+      window.history.replaceState(null, '', `#${encodeURIComponent(currentPoem.id)}`);
+    }
+  }, [activeId, currentPoem, currentIndex, goTo]);
+
+  /* ── Copy & share ── */
+  const showFlash = (id: string, text: string) => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    setFlash({ id, text });
+    flashTimer.current = setTimeout(() => setFlash(null), 2000);
+  };
+
+  const handleCopy = (poetry: Poetry) => {
+    const stanzaSize = stanzaSizeOf(poetry);
+    let formattedLines = '';
+    poetry.lines.forEach((line, index) => {
+      formattedLines += line;
+      if (index !== poetry.lines.length - 1) {
+        formattedLines += '\n';
+        if (stanzaSize > 0 && (index + 1) % stanzaSize === 0) formattedLines += '\n';
+      }
+    });
+    navigator.clipboard.writeText(`${headingOf(poetry)}\n\n${formattedLines}\n\n${POET}`);
+    showFlash(poetry.id, 'نقل ہو گئی');
+  };
+
+  const handleShare = async (poetry: Poetry) => {
+    const url = `${window.location.origin}${window.location.pathname}#${encodeURIComponent(poetry.id)}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${headingOf(poetry)} — ${POET}`, url });
+      } catch {
+        /* cancelled */
+      }
+      return;
+    }
+    navigator.clipboard.writeText(url);
+    showFlash(poetry.id, 'ربط نقل ہو گیا');
+  };
+
+  /* ── Progress sections: runs of the same category ── */
+  const segments: { key: string; type: string; start: number; items: { id: string; title: string }[] }[] = [];
   filteredData.forEach((item, index) => {
     const last = segments[segments.length - 1];
-    const entry = { id: item.id, title: item.title };
+    const entry = { id: item.id, title: item.type === 'GHAZAL' ? item.lines[0] ?? item.title : item.title };
     if (last && last.type === item.type) last.items.push(entry);
     else segments.push({ key: `${item.type}-${index}`, type: item.type, start: index, items: [entry] });
   });
 
+  const categories = [
+    { key: null as string | null, label: 'تمام' },
+    ...tags.map((tag) => ({ key: tag as string | null, label: pluralName(tag) })),
+  ];
+
+  /* ── Pieces ── */
   const renderSearch = (autoFocus = false) => (
     <div className="relative flex items-center">
-      <svg
-        className="pointer-events-none absolute start-[0.2em] text-[var(--muted)]"
-        xmlns="http://www.w3.org/2000/svg"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <circle cx="11" cy="11" r="7"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-      </svg>
+      <SearchIcon size={16} className="pointer-events-none absolute start-3.5 text-[var(--muted)]" />
       <input
-        type="text"
+        type="search"
         value={query}
         onChange={(e) => onSearch(e.target.value)}
         onKeyDown={(e) => {
@@ -220,135 +508,92 @@ export default function PoetryFilter({ data, tags }: Props) {
             e.currentTarget.blur();
           }
         }}
-        placeholder="تلاش کریں"
+        placeholder="کوئی مصرع یا لفظ تلاش کریں"
         aria-label="تلاش کریں"
         autoComplete="off"
         spellCheck={false}
         autoFocus={autoFocus}
-        className="urdu-title w-full border-b border-[var(--border)] bg-transparent py-[0.1em] ps-[2em] pe-[1.8em] !text-[1.1em] leading-[2.1] text-[var(--foreground)] outline-none transition-colors placeholder:text-[var(--muted)] placeholder:opacity-70 focus:border-[var(--primary)]"
+        className="nastaliq h-11 w-full appearance-none rounded-full border border-[var(--border)] bg-[var(--surface)] ps-10 pe-10 !text-[0.95rem] leading-[2] text-[var(--foreground)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--muted)] placeholder:opacity-70 focus:border-[var(--primary)]/60 focus:shadow-[0_0_0_4px_color-mix(in_srgb,var(--primary)_12%,transparent)] [&::-webkit-search-cancel-button]:hidden"
       />
       {query && (
         <button
           type="button"
           onClick={() => onSearch('')}
           aria-label="صاف کریں"
-          className="absolute end-0 p-1 text-[var(--muted)] transition-colors hover:text-[var(--foreground)]"
+          className="absolute end-2 grid h-7 w-7 place-items-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--foreground)]/5 hover:text-[var(--foreground)]"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          <CloseIcon size={14} strokeWidth={2.2} />
         </button>
       )}
     </div>
   );
 
-  // Up / Down arrows scroll the poem on the active slide, without needing focus
-  // on the card. (Left / Right are handled by Swiper's keyboard module.)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-      ) {
-        return;
-      }
-      const swiper = swiperRef.current;
-      const slide = swiper?.slides?.[swiper.activeIndex];
-      const box = slide?.querySelector<HTMLElement>('[data-poetry-scroll]');
-      if (!box) return;
-      e.preventDefault();
-      const step = Math.max(80, box.clientHeight * 0.35);
-      box.scrollBy({
-        top: e.key === 'ArrowDown' ? step : -step,
-        behavior: e.repeat ? 'auto' : 'smooth',
-      });
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
-  const getTagColor =(tag: string) => {
-    switch (tag) {
-      case 'GHAZAL': return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200';
-      case 'NAZM': return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200';
-      case 'QITA': return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200';
-      default: return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200';
-    }
-  };
-
-  const getUrduTagName = (tag: string) => {
-    switch (tag) {
-      case 'GHAZAL': return 'غزلیات';
-      case 'NAZM': return 'نظمیں';
-      case 'QITA': return 'قطعات';
-      default: return tag;
-    }
+  const canPrev = currentIndex > 0;
+  const canNext = currentIndex < filteredData.length - 1;
+  const navButton = (which: 'prev' | 'next') => {
+    const enabled = which === 'prev' ? canPrev : canNext;
+    return (
+      <button
+        type="button"
+        onClick={() => goTo(currentIndex + (which === 'next' ? 1 : -1))}
+        disabled={!enabled}
+        aria-label={which === 'next' ? 'اگلا' : 'پچھلا'}
+        className="grid h-11 w-11 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)] shadow-sm transition-all hover:border-[var(--primary)]/50 hover:text-[var(--primary)] disabled:pointer-events-none disabled:opacity-0"
+      >
+        {/* RTL: "next" points left */}
+        <ChevronIcon dir={which === 'next' ? 'left' : 'right'} size={20} />
+      </button>
+    );
   };
 
   return (
-    <div className="w-full flex-1 flex flex-col lg:flex-row items-center lg:items-stretch min-h-0 relative">
-      {/* Sidebar (widescreen): sits on the right in RTL.
-          Everything inside is sized in em from a 16px base, so it stays full
-          size normally and only steps down on genuinely short windows. */}
-      <aside
-        className="hidden lg:flex flex-col w-72 xl:w-80 shrink-0 min-h-0 overflow-y-auto border-e border-[var(--border)] bg-black/[0.015] dark:bg-white/[0.02] px-[2.25em] py-[2.5em] text-[16px] [@media(max-height:600px)]:text-[14px] [@media(max-height:480px)]:text-[12px]"
-      >
+    <div className="relative flex min-h-0 w-full flex-1 flex-col lg:flex-row">
+      {/* ── Sidebar (lg+), on the right in RTL ── */}
+      <aside className="hidden min-h-0 w-80 shrink-0 flex-col overflow-y-auto border-e border-[var(--border)] px-9 py-10 text-[16px] lg:flex xl:w-[22rem] [@media(max-height:600px)]:text-[14px] [@media(max-height:480px)]:text-[12px]">
         <header className="shrink-0 text-center">
-          <h1 className="urdu-title m-0 !text-[2.6em] leading-[1.9] text-[var(--foreground)]">
-            قلم برداشتہ
-          </h1>
-          <p className="m-0 flex items-baseline justify-center gap-[0.8em] leading-[2]">
-            <span className="urdu-title !text-[1em] text-[var(--muted)] opacity-70">از</span>
-            <span className="urdu-title !text-[1.15em] text-[var(--foreground)] opacity-80">
-              اسامہ گلزار
-            </span>
+          <h1 className="nastaliq m-0 text-[2.75em] leading-[1.85] text-[var(--foreground)]">قلم برداشتہ</h1>
+          <p className="m-0 flex items-baseline justify-center gap-[0.6em] leading-[2]">
+            <span className="nastaliq text-[0.95em] text-[var(--muted)]">از</span>
+            <span className="nastaliq text-[1.15em] text-[var(--foreground)]/80">{POET}</span>
           </p>
-          <div className="mt-[1.25em] flex items-center gap-[0.75em]" aria-hidden="true">
-            <span className="h-px flex-1 bg-[var(--border)]"></span>
-            <span className="h-[0.4em] w-[0.4em] rotate-45 bg-[var(--primary)]"></span>
-            <span className="h-px flex-1 bg-[var(--border)]"></span>
-          </div>
+          <Ornament className="mt-[1.1em]" />
         </header>
 
-        <div className="mt-[1.75em] shrink-0">{renderSearch()}</div>
+        <div className="mt-[1.9em] shrink-0">{renderSearch()}</div>
 
         {tags.length > 0 && (
-          <nav className="mt-[1.5em] flex shrink-0 flex-col gap-[0.25em]" aria-label="اصناف">
-            <p className="urdu-title m-0 mb-[0.25em] !text-[0.95em] text-[var(--muted)] opacity-80">
+          <nav className="mt-[1.6em] flex shrink-0 flex-col gap-[0.2em]" aria-label="اصناف">
+            <p className="nastaliq m-0 mb-[0.2em] px-[0.9em] text-[0.9em] leading-[2] text-[var(--muted)]">
               اصناف
             </p>
-            {[{ key: null as string | null, label: 'تمام' },
-              ...tags.map((tag) => ({
-                key: tag as string | null,
-                label: getUrduTagName(tag),
-              }))].map(({ key, label }) => {
+            {categories.map(({ key, label }) => {
               const isActive = selectedTag === key;
+              const count = countFor(key);
               return (
                 <button
                   key={key ?? 'all'}
                   onClick={() => selectTag(key)}
                   aria-current={isActive ? 'true' : undefined}
-                  className={`group flex items-center gap-[0.75em] rounded-lg px-[0.75em] py-[0.15em] text-start transition-colors ${
+                  className={`group relative flex items-center gap-[0.8em] rounded-xl px-[0.9em] py-[0.3em] text-start transition-colors ${
                     isActive
-                      ? 'bg-[var(--primary)]/10 text-[var(--foreground)]'
-                      : 'text-[var(--muted)] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[var(--foreground)]'
+                      ? 'bg-[var(--primary)]/[0.09] text-[var(--foreground)]'
+                      : 'text-[var(--muted)] hover:bg-[var(--foreground)]/[0.04] hover:text-[var(--foreground)]'
                   }`}
                 >
                   <span
-                    className={`h-[0.4em] w-[0.4em] shrink-0 rounded-full transition-colors ${
-                      isActive
-                        ? 'bg-[var(--primary)]'
-                        : 'bg-transparent group-hover:bg-[var(--border)]'
+                    className={`absolute start-0 top-1/2 h-[1.4em] w-[3px] -translate-y-1/2 rounded-full transition-opacity ${
+                      isActive ? 'bg-[var(--primary)] opacity-100' : 'opacity-0'
                     }`}
-                  ></span>
-                  <span className="urdu-title !text-[1.3em] leading-[2]">{label}</span>
+                  />
+                  <span className="nastaliq text-[1.25em] leading-[2.3]">{label}</span>
                   <span
-                    className={`urdu-title ms-auto !text-[1.2em] leading-[2] ${
-                      isActive ? 'text-[var(--primary)]' : 'text-[var(--muted)]'
-                    }`}
+                    className={`ms-auto inline-flex h-[1.7em] min-w-[2.2em] items-center justify-center rounded-full px-[0.55em] transition-colors ${
+                      isActive
+                        ? 'bg-[var(--primary)]/[0.12] text-[var(--primary)]'
+                        : 'bg-[var(--foreground)]/[0.04] text-[var(--muted)]'
+                    } ${count === 0 ? 'opacity-40' : ''}`}
                   >
-                    {toUrduDigits(countFor(key))}
+                    <span className="nastaliq relative top-[0.2em] text-[1.3em] leading-none">{toUrduDigits(count)}</span>
                   </span>
                 </button>
               );
@@ -356,290 +601,215 @@ export default function PoetryFilter({ data, tags }: Props) {
           </nav>
         )}
 
-        <div className="mt-auto flex shrink-0 flex-col pt-[1.5em]">
+        <div className="mt-auto shrink-0 pt-[1.75em]">
           <a
-            href="https://pay.usamagulzar.com"
+            href={TEA_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="urdu-title flex items-center gap-[0.5em] border-t border-[var(--border)] pt-[1.1em] !text-[1.1em] leading-[2.2] text-[var(--muted)] transition-colors hover:text-[var(--primary)]"
+            className="group flex items-center justify-center gap-[0.6em] rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-[1em] py-[0.15em] text-[var(--foreground)]/80 transition-colors hover:border-[var(--primary)]/40 hover:text-[var(--primary)]"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
-            ایک کپ چائے
+            <HeartIcon size={15} className="text-[var(--primary)] transition-transform group-hover:scale-110" />
+            <span className="nastaliq text-[1.05em] leading-[2.2]">ایک کپ چائے</span>
           </a>
         </div>
       </aside>
 
-      {/* Top Bar (below lg) */}
-      <div className="w-full h-14 sm:h-16 lg:hidden bg-white dark:bg-[#1a1a1a] border-b border-[var(--border)] shadow-sm shrink-0 z-50 relative">
-        <div className="w-full h-full max-w-7xl mx-auto px-4 sm:px-6 flex flex-row items-center justify-between">
-          
-          <h1 className="urdu-title m-0 !text-[1.2rem] sm:!text-[1.3rem] text-[var(--foreground)] whitespace-nowrap shrink-0">
-            قلم برداشتہ
-          </h1>
-
-          <div className="flex items-center gap-2">
-          {/* Desktop Nav */}
-          <div className="hidden md:flex flex-row items-center justify-end gap-3 w-max">
-            {tags.length > 0 && (
-              <>
-                <button
-                  onClick={() => selectTag(null)}
-                  className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
-                    selectedTag === null
-                      ? 'bg-gray-800 text-white dark:bg-gray-200 dark:text-black'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
-                  }`}
-                >
-                  تمام
-                </button>
-                {tags.map((tag) => (
-                  <button
-                    key={tag}
-                    onClick={() => selectTag(tag)}
-                    className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
-                      selectedTag === tag
-                        ? 'bg-[var(--primary)] text-white'
-                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
-                    }`}
-                  >
-                    {getUrduTagName(tag)}
-                  </button>
-                ))}
-              </>
-            )}
-
-            <div className="h-6 w-[1px] bg-gray-300 dark:bg-gray-700 mx-1"></div>
-            
-            <a 
-              href="https://pay.usamagulzar.com" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="urdu-title !text-[0.95rem] px-4 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm transition-all whitespace-nowrap flex items-center gap-1.5"
+      {/* ── Top bar (below lg) ── */}
+      <div className="relative z-20 shrink-0 border-b border-[var(--border)] bg-[var(--background)]/90 backdrop-blur lg:hidden">
+        <div className="flex h-14 items-center justify-between px-4 sm:h-16 sm:px-6">
+          <div className="flex items-baseline gap-2">
+            <h1 className="nastaliq m-0 whitespace-nowrap text-[1.3rem] leading-[2] text-[var(--foreground)] sm:text-[1.45rem]">
+              قلم برداشتہ
+            </h1>
+            <span className="nastaliq hidden text-[0.85rem] leading-[2] text-[var(--muted)] sm:inline">از {POET}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="تلاش"
+              aria-expanded={isSearchOpen}
+              onClick={() => {
+                if (isSearchOpen) onSearch('');
+                setIsSearchOpen(!isSearchOpen);
+              }}
+              className={`grid h-10 w-10 place-items-center rounded-full transition-colors hover:bg-[var(--foreground)]/5 ${
+                isSearchOpen ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'
+              }`}
             >
-              ایک کپ چائے
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+              {isSearchOpen ? <CloseIcon size={20} /> : <SearchIcon size={20} />}
+            </button>
+            <a
+              href={TEA_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="ایک کپ چائے"
+              title="ایک کپ چائے"
+              className="-me-2 grid h-10 w-10 place-items-center rounded-full text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/10"
+            >
+              <HeartIcon size={19} />
             </a>
           </div>
-
-          {/* Search toggle (below lg; the sidebar has its own search) */}
-          <button
-            type="button"
-            className={`lg:hidden p-2 transition-colors ${
-              isSearchOpen ? 'text-[var(--primary)]' : 'text-[var(--foreground)]'
-            }`}
-            aria-label="تلاش"
-            aria-expanded={isSearchOpen}
-            onClick={() => {
-              if (isSearchOpen) onSearch('');
-              setIsSearchOpen(!isSearchOpen);
-            }}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          </button>
-
-          {/* Mobile Menu Toggle */}
-          <button 
-            className="md:hidden p-2 -me-2 text-[var(--foreground)]"
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          >
-            {isMobileMenuOpen ? (
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
-            )}
-          </button>
-          </div>
         </div>
-      </div>
 
-      {isSearchOpen && (
-        <div className="lg:hidden w-full shrink-0 border-b border-[var(--border)] bg-white dark:bg-[#1a1a1a] px-4 sm:px-6 py-2">
-          <div className="mx-auto max-w-7xl">{renderSearch(true)}</div>
-        </div>
-      )}
+        {isSearchOpen && <div className="px-4 pb-3 sm:px-6">{renderSearch(true)}</div>}
 
-      {/* Mobile Dropdown Menu */}
-      {isMobileMenuOpen && (
-        <div className="md:hidden absolute top-14 left-0 w-full bg-white dark:bg-[#1a1a1a] border-b border-[var(--border)] shadow-lg z-40 flex flex-col p-4 gap-4 animate-in slide-in-from-top-2">
-          {tags.length > 0 && (
-            <div className="flex flex-row flex-wrap gap-2">
-              <button
-                onClick={() => { selectTag(null); setIsMobileMenuOpen(false); }}
-                className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
-                  selectedTag === null
-                    ? 'bg-gray-800 text-white dark:bg-gray-200 dark:text-black'
-                    : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
-                }`}
-              >
-                تمام
-              </button>
-              {tags.map((tag) => (
+        {tags.length > 0 && (
+          <nav className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 sm:px-6" aria-label="اصناف">
+            {categories.map(({ key, label }) => {
+              const isActive = selectedTag === key;
+              return (
                 <button
-                  key={tag}
-                  onClick={() => { selectTag(tag); setIsMobileMenuOpen(false); }}
-                  className={`urdu-title px-4 py-1 rounded-full !text-[0.95rem] transition-colors ${
-                    selectedTag === tag
-                      ? 'bg-[var(--primary)] text-white'
-                      : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300'
+                  key={key ?? 'all'}
+                  onClick={() => selectTag(key)}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 pt-1 transition-colors ${
+                    isActive
+                      ? 'border-[var(--foreground)] bg-[var(--foreground)] text-[var(--background)]'
+                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--foreground)]/75 hover:border-[var(--muted)]/50'
                   }`}
                 >
-                  {getUrduTagName(tag)}
+                  <span className="nastaliq text-[0.92rem] leading-[2.4]">{label}</span>
+                  <span className={`nastaliq relative top-[3px] text-[1.05rem] leading-none ${isActive ? 'opacity-70' : 'text-[var(--muted)]'}`}>
+                    {toUrduDigits(countFor(key))}
+                  </span>
                 </button>
-              ))}
+              );
+            })}
+          </nav>
+        )}
+      </div>
+
+      {/* ── Reading area ── */}
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="کلام">
+        <div className="relative min-h-0 flex-1 [container-type:inline-size]">
+          <div
+            ref={trackRef}
+            dir="rtl"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onClickCapture={onClickCapture}
+            className="poem-track absolute inset-0 flex snap-x snap-mandatory items-stretch gap-4 overflow-x-auto overflow-y-hidden py-3 select-none sm:gap-6 sm:py-5 [--slide-w:min(34rem,86cqi)] [padding-inline:calc(50cqi-var(--slide-w)/2)] lg:cursor-grab lg:active:cursor-grabbing"
+          >
+            {filteredData.map((poetry, index) => (
+              <div
+                key={poetry.id}
+                data-slide
+                data-active={index === currentIndex}
+                onClick={index === currentIndex ? undefined : () => goTo(index)}
+                className="poem-slide flex w-[var(--slide-w)] shrink-0 snap-center items-center justify-center"
+              >
+                <div className="relative flex max-h-full w-full">
+                  <PoemCard
+                    poetry={poetry}
+                    copied={flash?.id === poetry.id}
+                    onCopy={() => handleCopy(poetry)}
+                    onShare={() => handleShare(poetry)}
+                    onImage={() => setImagePoem(poetry)}
+                  />
+                  {flash?.id === poetry.id && (
+                    <span
+                      role="status"
+                      className="nastaliq pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--foreground)] px-4 text-[0.85rem] leading-[2.2] text-[var(--background)] shadow-lg"
+                    >
+                      {flash.text}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Arrows (sm+) */}
+          {filteredData.length > 1 && (
+            <>
+              <div className="pointer-events-none absolute inset-y-0 right-3 hidden items-center sm:flex xl:right-8">
+                <div className="pointer-events-auto">{navButton('prev')}</div>
+              </div>
+              <div className="pointer-events-none absolute inset-y-0 left-3 hidden items-center sm:flex xl:left-8">
+                <div className="pointer-events-auto">{navButton('next')}</div>
+              </div>
+            </>
+          )}
+
+          {filteredData.length === 0 && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+              <span className="grid h-14 w-14 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--muted)]">
+                <SearchIcon size={22} />
+              </span>
+              <p className="nastaliq m-0 text-[1.2rem] leading-[2] text-[var(--foreground)]">کوئی نتیجہ نہیں ملا</p>
+              <button
+                type="button"
+                onClick={() => applyFilter(null, '')}
+                className="nastaliq rounded-full border border-[var(--border)] px-4 text-[0.9rem] leading-[2.2] text-[var(--muted)] transition-colors hover:border-[var(--primary)]/50 hover:text-[var(--primary)]"
+              >
+                تلاش صاف کریں
+              </button>
             </div>
           )}
-          
-          <div className="h-[1px] w-full bg-gray-200 dark:bg-gray-800"></div>
-          
-          <a 
-            href="https://pay.usamagulzar.com" 
-            target="_blank" 
-            rel="noopener noreferrer"
-            className="urdu-title w-full justify-center px-4 py-1.5 rounded-xl !text-base bg-emerald-500 text-white shadow-sm transition-all flex items-center gap-2"
-          >
-            ایک کپ چائے
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
-          </a>
-        </div>
-      )}
-
-      {/* Poetry Feed */}
-      <div className="w-full lg:w-auto flex-1 min-h-0 min-w-0 flex flex-col">
-       <div className="relative flex-1 min-h-0">
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Swiper
-            key={swiperKey}
-            initialSlide={initialSlide}
-            onSwiper={(swiper) => {
-              swiperRef.current = swiper;
-            }}
-            onSlideChange={(swiper) => {
-              const current = filteredData[swiper.activeIndex];
-              if (current) setActiveId(current.id);
-            }}
-            effect={'coverflow'}
-            grabCursor={true}
-            centeredSlides={true}
-            slidesPerView={'auto'}
-            dir="rtl"
-            navigation={true}
-            keyboard={{
-              enabled: true,
-              onlyInViewport: false,
-            }}
-            coverflowEffect={{
-              rotate: 15,
-              stretch: 0,
-              depth: 150,
-              modifier: 1,
-              slideShadows: false,
-            }}
-            modules={[EffectCoverflow, Navigation, Keyboard]}
-            className="w-full h-full"
-          >
-            {filteredData.map((poetry) => (
-              <SwiperSlide key={poetry.id} className="w-[85%] sm:w-[75%] max-w-lg">
-                <article
-                  className="w-full bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-sm border border-[var(--border)] h-auto max-h-[95%] flex flex-col overflow-hidden"
-                >
-                  {/* Blue Header */}
-                  <div className="text-center shrink-0 bg-[var(--primary)] text-white py-2 px-4 shadow-sm z-10">
-                    <h2 className="urdu-title !text-base sm:!text-lg m-0 leading-tight">{poetry.title}</h2>
-                  </div>
-
-                  {/* Poetry Content */}
-                  <ScrollablePoetryContent poetry={poetry} />
-
-                  {/* Gray Footer */}
-                  <div className="relative shrink-0 bg-gray-100 dark:bg-gray-800/60 text-gray-500 dark:text-gray-400 py-1.5 px-4 border-t border-[var(--border)] flex items-center justify-center">
-                    <span className="urdu-title !text-xs sm:!text-sm">اسامہ گلزار</span>
-                    
-                    <button
-                      onClick={() => handleCopy(poetry)}
-                      className="absolute left-4 p-1.5 text-gray-400 hover:text-[var(--primary)] transition-colors rounded-md hover:bg-gray-200 dark:hover:bg-gray-700"
-                      title="Copy Poetry"
-                    >
-                      {copiedId === poetry.id ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-500"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                      ) : (
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                      )}
-                    </button>
-                  </div>
-                </article>
-              </SwiperSlide>
-            ))}
-          </Swiper>
         </div>
 
-        {filteredData.length === 0 && (
-          <div className="urdu-title text-center text-[var(--muted)] py-12 absolute inset-0 flex items-center justify-center">
-            کوئی نتیجہ نہیں ملا
-          </div>
-        )}
-       </div>
-
-        {/* Progress: one tick per poem, grouped into sections by category */}
+        {/* Progress: one slim row. Each category label sits before its own ticks;
+            tapping a label jumps to the first poem of that category. */}
         {filteredData.length > 0 && (
-          <div className="shrink-0 px-5 sm:px-10 pb-3 sm:pb-4 pt-1">
-            <div className="mx-auto flex w-full max-w-5xl items-start gap-3 sm:gap-5">
-              {segments.map((seg, segIndex) => {
-                const hasCurrent =
-                  currentIndex >= seg.start && currentIndex < seg.start + seg.items.length;
+          <div className="shrink-0 px-4 pb-1.5 sm:px-10 sm:pb-2.5">
+            <div className="mx-auto flex w-full max-w-4xl items-center gap-3 sm:gap-5">
+              {segments.map((seg) => {
+                const hasCurrent = currentIndex >= seg.start && currentIndex < seg.start + seg.items.length;
                 return (
-                  <React.Fragment key={seg.key}>
-                    {segIndex > 0 && (
-                      <span className="mt-0.5 h-5 w-px shrink-0 bg-[var(--border)]" aria-hidden="true"></span>
-                    )}
-                    <div
-                      className="flex min-w-0 flex-col"
-                      style={{ flex: `${seg.items.length} 1 0%` }}
+                  <div
+                    key={seg.key}
+                    className="flex min-w-0 items-center gap-2 sm:gap-2.5"
+                    style={{ flex: `${seg.items.length} 1 auto` }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => goTo(seg.start)}
+                      className={`nastaliq shrink-0 whitespace-nowrap pt-1 text-[0.82rem] leading-[2.2] transition-colors hover:text-[var(--primary)] ${
+                        hasCurrent ? 'text-[var(--foreground)]' : 'text-[var(--muted)]'
+                      }`}
                     >
-                      <div className="flex h-6 items-center gap-[3px]">
-                        {seg.items.map(({ id, title }, i) => {
-                          const index = seg.start + i;
-                          const state =
-                            index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'todo';
-                          return (
-                            <button
-                              key={id}
-                              type="button"
-                              onClick={() => goTo(index)}
-                              title={title}
-                              aria-label={title}
-                              aria-current={state === 'current' ? 'true' : undefined}
-                              className="group flex h-full min-w-0 flex-1 items-center"
-                            >
-                              <span
-                                className={`block w-full rounded-full transition-all duration-300 ${
-                                  state === 'current'
-                                    ? 'h-6 bg-[var(--primary)]'
-                                    : state === 'done'
-                                    ? 'h-3 bg-[var(--primary)]/50 group-hover:h-4'
-                                    : 'h-3 bg-[var(--border)] group-hover:h-4 group-hover:bg-[var(--muted)]/50'
-                                }`}
-                              ></span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <div className="-mt-0.5 flex items-start">
-                        <span
-                          className={`urdu-title truncate !text-[0.95rem] !leading-[1.5] ${
-                            hasCurrent ? 'text-[var(--foreground)]' : 'text-[var(--muted)]'
-                          }`}
-                        >
-                          {getUrduTagName(seg.type)}
-                        </span>
-                      </div>
+                      {pluralName(seg.type)}
+                    </button>
+                    <div className="flex h-5 min-w-0 flex-1 items-center gap-[3px]">
+                      {seg.items.map(({ id, title }, i) => {
+                        const index = seg.start + i;
+                        const state = index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'todo';
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => goTo(index)}
+                            title={title}
+                            aria-label={title}
+                            aria-current={state === 'current' ? 'true' : undefined}
+                            className="group flex h-full min-w-0 max-w-12 flex-1 items-center"
+                          >
+                            <span
+                              className={`block w-full rounded-full transition-all duration-300 ${
+                                state === 'current'
+                                  ? 'h-2.5 bg-[var(--primary)]'
+                                  : state === 'done'
+                                  ? 'h-1.5 bg-[var(--primary)]/45 group-hover:h-2.5'
+                                  : 'h-1.5 bg-[var(--border)] group-hover:h-2.5 group-hover:bg-[var(--muted)]/50'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
                     </div>
-                  </React.Fragment>
+                  </div>
                 );
               })}
             </div>
           </div>
         )}
-      </div>
+      </section>
+
+      {imageData && (
+        <PoemImageDialog poem={imageData.poem} fileName={imageData.fileName} onClose={() => setImagePoem(null)} />
+      )}
     </div>
   );
 }

@@ -1,29 +1,49 @@
 @import "tailwindcss";
 
+/* Warm paper & ink palette. Variable names are shared with the admin panel. */
 :root {
-  --background: #fdfdfc;
-  --foreground: #1a1a1a;
-  --primary: #3b82f6;
-  --muted: #6b7280;
-  --border: #e5e7eb;
+  --background: #f4f3f0;
+  --surface: #fdfdfc;
+  --foreground: #1f1d1b;
+  --primary: #8f4530;
+  --muted: #85807a;
+  --border: #e3e0da;
+  --shadow: 28 24 20;
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #121212;
-    --foreground: #ededed;
-    --primary: #60a5fa;
-    --muted: #9ca3af;
-    --border: #333333;
+    --surface: #1b1b1a;
+    --foreground: #ebe8e4;
+    --primary: #d99a7c;
+    --muted: #948f89;
+    --border: #2e2d2b;
+    --shadow: 0 0 0;
+    color-scheme: dark;
   }
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: 'Inter', sans-serif; /* Fallback for English text */
+  font-family: 'Inter', system-ui, sans-serif; /* Fallback for English text */
   margin: 0;
   padding: 0;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+/* Nastaliq needs generous line height; sizes are set where it is used. */
+.nastaliq {
+  font-family: var(--font-mehr-nastaliq), serif;
+  direction: rtl;
+  font-weight: normal;
 }
 
 .urdu-text {
@@ -40,10 +60,10 @@ body {
   font-weight: normal;
 }
 
-/* 
- * Magic CSS to properly justify Urdu poetry lines.
- * Uses a table to automatically size to the longest line,
- * then forces justification with an inline-block pseudoelement.
+/*
+ * Justified Urdu poetry lines.
+ * The table sizes itself to the longest line, then every line is
+ * stretched to that width with an inline-block pseudo-element.
  */
 .poetry-table {
   margin: 0 auto;
@@ -53,20 +73,12 @@ body {
 .poetry-table td {
   text-align: justify;
   text-align-last: justify;
-  line-height: 1.0;
+  line-height: 1;
   padding: 0;
   font-size: 1.5rem;
   font-family: var(--font-mehr-nastaliq), serif;
   direction: rtl;
 }
-
-@media (max-width: 600px) {
-  .poetry-table td {
-    font-size: 1.25rem;
-  }
-}
-
-
 
 .poetry-table td::after {
   content: "";
@@ -84,58 +96,65 @@ body {
   }
 }
 
-/* Swiper slide blur and shadow effect for side cards */
-.swiper-slide {
-  transition: filter 0.3s ease, opacity 0.3s ease !important;
-  height: 100% !important;
-  display: flex !important;
-  align-items: center;
-  justify-content: center;
+/* Paper card */
+.poem-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 1px 2px rgb(var(--shadow) / 0.06),
+    0 24px 60px -28px rgb(var(--shadow) / 0.35);
 }
 
-@media (max-width: 640px) {
-  .swiper-slide {
-    width: 85% !important;
+/* Slider: native horizontal scroll-snap */
+.poem-track {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.poem-track::-webkit-scrollbar {
+  display: none;
+}
+.poem-slide {
+  transition:
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.poem-slide:not([data-active='true']) {
+  transform: scale(0.9);
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .poem-slide {
+    transition: none;
   }
 }
 
-.swiper-slide:not(.swiper-slide-active) {
-  filter: blur(3px) drop-shadow(0 10px 15px rgba(0,0,0,0.1));
-  opacity: 0.6;
+/* Soft fade at the top/bottom of a scrolling poem */
+.poem-scroll {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1.25rem, #000 calc(100% - 1.25rem), transparent 100%);
 }
 
-/* Vertically center slides inside the Swiper wrapper */
-.swiper-wrapper {
-  align-items: center;
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-/* Hide navigation arrows on mobile */
-@media (max-width: 640px) {
-  .swiper-button-next,
-  .swiper-button-prev {
-    display: none !important;
-  }
-}
-
-/* Minimalist custom scrollbars consistent with app UI */
+/* Minimal scrollbars */
 ::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
-
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
   background: rgba(156, 163, 175, 0.3);
   border-radius: 9999px;
 }
-
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(156, 163, 175, 0.6);
 }
-
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(156, 163, 175, 0.3) transparent;
