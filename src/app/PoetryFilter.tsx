@@ -130,7 +130,7 @@ const Ornament = ({ className = '' }: { className?: string }) => (
 
 /* ───────────────────────── Poem card ───────────────────────── */
 
-function PoemCard({
+const PoemCard = React.memo(function PoemCard({
   poetry,
   copied,
   onCopy,
@@ -139,9 +139,9 @@ function PoemCard({
 }: {
   poetry: Poetry;
   copied: boolean;
-  onCopy: () => void;
-  onShare: () => void;
-  onImage: () => void;
+  onCopy: (poetry: Poetry) => void;
+  onShare: (poetry: Poetry) => void;
+  onImage: (poetry: Poetry) => void;
 }) {
   const stanzaSize = stanzaSizeOf(poetry);
 
@@ -188,11 +188,11 @@ function PoemCard({
         <span className="nastaliq pt-1 text-center !text-[0.9rem] leading-[2.2] text-[var(--muted)]">{POET}</span>
         <div className="flex items-center justify-self-end">
           {[
-            { label: 'تصویر بنائیں', onClick: onImage, icon: <ImageIcon size={17} />, active: false },
-            { label: 'شیئر کریں', onClick: onShare, icon: <ShareIcon size={17} />, active: false },
+            { label: 'تصویر بنائیں', onClick: () => onImage(poetry), icon: <ImageIcon size={17} />, active: false },
+            { label: 'شیئر کریں', onClick: () => onShare(poetry), icon: <ShareIcon size={17} />, active: false },
             {
               label: copied ? 'نقل ہو گئی' : 'نقل کریں',
-              onClick: onCopy,
+              onClick: () => onCopy(poetry),
               icon: copied ? <CheckIcon size={17} strokeWidth={2.2} /> : <CopyIcon size={17} />,
               active: copied,
             },
@@ -214,7 +214,7 @@ function PoemCard({
       </footer>
     </article>
   );
-}
+});
 
 /* ───────────────────────── Main ───────────────────────── */
 
@@ -271,9 +271,11 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
   const slideEls = () =>
     Array.from(trackRef.current?.querySelectorAll<HTMLElement>('[data-slide]') ?? []);
 
-  // Slides glide with our own animation rather than the browser's smooth
-  // scrolling, which some systems turn off (and then poems jump instantly).
-  const anim = useRef<{ frame: number; target: number } | null>(null);
+  // Slides glide with our own spring animation rather than the browser's
+  // smooth scrolling (some systems turn it off, and then poems jump). The
+  // spring keeps its speed when the target changes, so pressing an arrow
+  // key again and again flows on smoothly instead of restarting each time.
+  const anim = useRef<{ frame: number; target: number; v: number; last: number; t0: number } | null>(null);
 
   const stopAnim = useCallback(() => {
     if (!anim.current) return;
@@ -282,46 +284,91 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
     if (trackRef.current) trackRef.current.style.scrollSnapType = '';
   }, []);
 
+  // Distance from the middle of the track to the middle of a slide, from
+  // layout numbers only (unaffected by the slides' own scaling).
+  const offsetTo = (track: HTMLElement, slide: HTMLElement) =>
+    slide.offsetLeft + slide.offsetWidth / 2 - (track.scrollLeft + track.clientWidth / 2);
+
   const goTo = useCallback(
     (index: number, behavior: 'smooth' | 'auto' = 'smooth') => {
       const track = trackRef.current;
-      const slide = track?.querySelectorAll<HTMLElement>('[data-slide]')[index];
-      if (!track || !slide) return;
-      stopAnim();
-      const t = track.getBoundingClientRect();
-      const s = slide.getBoundingClientRect();
-      const delta = s.left + s.width / 2 - (t.left + t.width / 2);
+      const slides = track?.querySelectorAll<HTMLElement>('[data-slide]');
+      const slide = slides?.[index];
+      if (!track || !slides || !slide) return;
 
-      if (behavior === 'auto' || Math.abs(delta) < 1) {
+      if (behavior === 'auto') {
+        stopAnim();
         track.style.scrollSnapType = '';
-        track.scrollLeft += delta;
+        track.scrollLeft += offsetTo(track, slide);
         return;
       }
+      // Already gliding: just aim at the new card, keeping the current speed.
+      if (anim.current) {
+        anim.current.target = index;
+        return;
+      }
+      if (Math.abs(offsetTo(track, slide)) < 1) return;
 
-      const start = track.scrollLeft;
-      const duration = Math.min(850, 480 + Math.abs(delta) * 0.04);
-      const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-      const t0 = performance.now();
       track.style.scrollSnapType = 'none';
+      const OMEGA = 12; // critically damped spring: no overshoot
+      const state = { frame: 0, target: index, v: 0, last: performance.now(), t0: performance.now() };
+      anim.current = state;
 
-      const step = (now: number) => {
-        const p = Math.min(1, (now - t0) / duration);
-        track.scrollLeft = start + delta * ease(p);
-        if (p < 1) {
-          anim.current = { frame: requestAnimationFrame(step), target: index };
-        } else {
+      const tick = (now: number) => {
+        if (anim.current !== state) return;
+        const target = track.querySelectorAll<HTMLElement>('[data-slide]')[state.target];
+        if (!target) return stopAnim();
+        let dt = Math.min(0.05, (now - state.last) / 1000);
+        state.last = now;
+        let delta = offsetTo(track, target);
+        while (dt > 0) {
+          const h = Math.min(dt, 0.004);
+          delta -= state.v * h;
+          state.v += (OMEGA * OMEGA * delta - 2 * OMEGA * state.v) * h;
+          dt -= h;
+        }
+        const move = offsetTo(track, target) - delta;
+        track.scrollLeft += move;
+        const left = offsetTo(track, target);
+        if ((Math.abs(left) < 0.6 && Math.abs(state.v) < 30) || now - state.t0 > 3000) {
+          track.scrollLeft += left;
           anim.current = null;
           track.style.scrollSnapType = '';
+          return;
         }
+        state.frame = requestAnimationFrame(tick);
       };
-      anim.current = { frame: requestAnimationFrame(step), target: index };
+      state.frame = requestAnimationFrame(tick);
     },
     [stopAnim]
   );
 
+  // Cards ease between "far" and "centred" in step with the scroll position:
+  // as one rises into the middle the other sinks away, and halfway through
+  // both sit at the same height. --p is 0 when centred and 1 a full card away.
+  const updateSlides = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    // Only layout numbers are read (no getBoundingClientRect), so nothing
+    // here forces the browser to recalculate while cards are moving.
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    const els = track.children;
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i] as HTMLElement;
+      const pitch = el.offsetWidth + 16;
+      const x = Math.min(1, Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid) / pitch);
+      const p = (x * x * (3 - 2 * x)).toFixed(3);
+      if (el.dataset.p !== p) {
+        el.dataset.p = p;
+        el.style.setProperty('--p', p);
+      }
+    }
+  }, []);
+
   // Keep the active poem centred whenever the visible list changes.
   useIsoLayoutEffect(() => {
     goTo(currentIndex, 'auto');
+    updateSlides();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listKey]);
 
@@ -337,18 +384,18 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const t = track.getBoundingClientRect();
-        const mid = t.left + t.width / 2;
+        updateSlides();
+        const mid = track.scrollLeft + track.clientWidth / 2;
         let best = -1;
         let bestDist = Infinity;
-        slideEls().forEach((el, i) => {
-          const r = el.getBoundingClientRect();
-          const d = Math.abs(r.left + r.width / 2 - mid);
+        for (let i = 0; i < track.children.length; i++) {
+          const el = track.children[i] as HTMLElement;
+          const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
           if (d < bestDist) {
             bestDist = d;
             best = i;
           }
-        });
+        }
         const item = listRef.current[best];
         if (item) setActiveId((prev) => (prev === item.id ? prev : item.id));
       });
@@ -364,7 +411,7 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
       track.removeEventListener('touchstart', interrupt);
       cancelAnimationFrame(frame);
     };
-  }, [stopAnim]);
+  }, [stopAnim, updateSlides]);
 
   // Mouse: drag sideways to change poem, drag up/down to scroll the poem.
   // (Touch uses the browser's native scrolling, which already does both.)
@@ -520,16 +567,23 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
 
   const handleShare = async (poetry: Poetry) => {
     const url = `${window.location.origin}/${encodeURIComponent(linkOf(poetry))}`;
-    if (navigator.share) {
+    // Phones and tablets get the system share sheet; on a computer the link
+    // is copied, with a message so it is clear that it worked.
+    const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    if (isTouch && navigator.share) {
       try {
         await navigator.share({ title: `${headingOf(poetry)} — ${POET}`, url });
-      } catch {
-        /* cancelled */
+        return;
+      } catch (err) {
+        if ((err as DOMException)?.name === 'AbortError') return;
       }
-      return;
     }
-    navigator.clipboard.writeText(url);
-    showFlash(poetry.id, 'ربط نقل ہو گیا');
+    try {
+      await navigator.clipboard.writeText(url);
+      showFlash(poetry.id, 'ربط نقل ہو گیا');
+    } catch {
+      window.prompt('ربط نقل کریں', url);
+    }
   };
 
   /* ── Progress sections: runs of the same category ── */
@@ -581,6 +635,13 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
       )}
     </div>
   );
+
+  // Stable handlers, so the cards (memoised) don't re-render whenever the
+  // centred poem changes while sliding.
+  const handlersRef = useRef({ copy: handleCopy, share: handleShare });
+  handlersRef.current = { copy: handleCopy, share: handleShare };
+  const onCopyStable = useCallback((p: Poetry) => handlersRef.current.copy(p), []);
+  const onShareStable = useCallback((p: Poetry) => handlersRef.current.share(p), []);
 
   const canPrev = currentIndex > 0;
   const canNext = currentIndex < filteredData.length - 1;
@@ -651,7 +712,7 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
                         : 'bg-[var(--foreground)]/[0.04] text-[var(--muted)]'
                     } ${count === 0 ? 'opacity-40' : ''}`}
                   >
-                    <span className="nastaliq relative top-[0.2em] text-[1.3em] leading-none">{toUrduDigits(count)}</span>
+                    <span className="nastaliq relative top-[0.14em] text-[1.3em] leading-none">{toUrduDigits(count)}</span>
                   </span>
                 </button>
               );
@@ -727,7 +788,7 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
                   }`}
                 >
                   <span className="nastaliq text-[0.92rem] leading-[2.4]">{label}</span>
-                  <span className={`nastaliq relative top-[3px] text-[1.05rem] leading-none ${isActive ? 'opacity-70' : 'text-[var(--muted)]'}`}>
+                  <span className={`nastaliq relative top-[1px] text-[1.05rem] leading-none ${isActive ? 'opacity-70' : 'text-[var(--muted)]'}`}>
                     {toUrduDigits(countFor(key))}
                   </span>
                 </button>
@@ -762,9 +823,9 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
                   <PoemCard
                     poetry={poetry}
                     copied={flash?.id === poetry.id}
-                    onCopy={() => handleCopy(poetry)}
-                    onShare={() => handleShare(poetry)}
-                    onImage={() => setImagePoem(poetry)}
+                    onCopy={onCopyStable}
+                    onShare={onShareStable}
+                    onImage={setImagePoem}
                   />
                   {flash?.id === poetry.id && (
                     <span

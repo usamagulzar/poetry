@@ -6,6 +6,13 @@ const mehrNastaliq = localFont({
   src: "../../public/fonts/Mehr_Nastaliq_Web.ttf",
   variable: "--font-mehr-nastaliq",
   display: "block",
+  // The font's Windows metrics (ascent 146%, descent 49%) differ from its
+  // Mac/Linux ones, which made every label sit lower on Windows. Pin one set.
+  declarations: [
+    { prop: "ascent-override", value: "107.42%" },
+    { prop: "descent-override", value: "63.48%" },
+    { prop: "line-gap-override", value: "0%" },
+  ],
 });
 
 export const metadata: Metadata = {

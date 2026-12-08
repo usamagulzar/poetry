@@ -114,13 +114,15 @@ body {
   display: none;
 }
 .poem-slide {
-  transition:
-    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  /* --p (0 = centred, 1 = a card away) is set from the scroll position, so
+     the rise/fall follows the slide's movement instead of switching at once. */
+  --p: 1;
+  transform: translateY(calc(var(--p) * 0.9rem)) scale(calc(1 - var(--p) * 0.1));
+  opacity: calc(1 - var(--p) * 0.6);
+  will-change: transform, opacity;
 }
-.poem-slide:not([data-active='true']) {
-  transform: scale(0.9);
-  opacity: 0.4;
+.poem-slide[data-active='true'] {
+  --p: 0;
 }
 
 /* Soft fade at the top/bottom of a scrolling poem */
@@ -153,4 +155,38 @@ body {
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(156, 163, 175, 0.3) transparent;
+}
+
+/* Part picker in the image studio */
+.stanza { transition: opacity 0.2s ease; }
+.stanza td { transition: opacity 0.2s ease; }
+.stanza-box { width: 2.25rem; padding: 0 0 0 0.75rem; vertical-align: middle; }
+.stanza-off td { opacity: 0.28; }
+.stanza-off:hover td { opacity: 0.55; }
+.stanza:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 0.5rem; }
+.poetry-table.select-none td { font-size: 1.35rem; }
+@media (max-width: 600px) {
+  .poetry-table.select-none td { font-size: 1.1rem; }
+}
+
+/* Nothing on the site is meant to be selected; form fields still are. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+img,
+svg,
+canvas {
+  -webkit-user-drag: none;
+}
+.poem-slide {
+  contain: layout style;
 }
