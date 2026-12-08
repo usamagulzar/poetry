@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { qrMatrix } from '../lib/qr';
 import { buildRaastPayload, CHAI_AMOUNTS, CHAI_IBAN, normalizeAmount } from '../lib/raast';
 
-const toUrduDigits = (s: string | number) => String(s).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 
 /** Teacup with a little steam. */
 export function ChaiCup({ size = 20, className = '' }: { size?: number; className?: string }) {
@@ -193,13 +192,13 @@ export default function ChaiDialog({ onClose }: { onClose: () => void }) {
                     setCustom('');
                   }}
                   aria-pressed={on}
-                  className={`nastaliq rounded-full border px-4 pt-0.5 text-[1rem] leading-[2.3] transition-colors ${
+                  className={`rounded-full border px-4 py-1.5 text-[1rem] font-semibold leading-tight transition-colors ${
                     on
                       ? 'border-[var(--primary)] bg-[var(--primary)] text-white dark:text-[#121212]'
                       : 'border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/50'
                   }`}
                 >
-                  {toUrduDigits(value)}
+                  {value}
                 </button>
               );
             })}
@@ -213,14 +212,14 @@ export default function ChaiDialog({ onClose }: { onClose: () => void }) {
                 inputMode="decimal"
                 dir="ltr"
                 value={custom}
-                placeholder="اور"
+                placeholder="+"
                 onFocus={() => custom && setChoice('custom')}
                 onChange={(e) => {
                   const v = e.target.value.replace(/[^\d.,]/g, '');
                   setCustom(v);
                   setChoice(v ? 'custom' : 0);
                 }}
-                className="nastaliq w-0 min-w-0 flex-1 bg-transparent py-1.5 text-center text-[0.95rem] text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]/70"
+                className="w-0 min-w-0 flex-1 bg-transparent py-1.5 text-center text-[1rem] font-semibold leading-tight text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]/70"
                 aria-label="اپنی مرضی کی رقم (روپے)"
               />
             </label>
