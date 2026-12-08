@@ -130,7 +130,7 @@ const Ornament = ({ className = '' }: { className?: string }) => (
 
 /* ───────────────────────── Poem card ───────────────────────── */
 
-function PoemCard({
+const PoemCard = React.memo(function PoemCard({
   poetry,
   copied,
   onCopy,
@@ -139,9 +139,9 @@ function PoemCard({
 }: {
   poetry: Poetry;
   copied: boolean;
-  onCopy: () => void;
-  onShare: () => void;
-  onImage: () => void;
+  onCopy: (poetry: Poetry) => void;
+  onShare: (poetry: Poetry) => void;
+  onImage: (poetry: Poetry) => void;
 }) {
   const stanzaSize = stanzaSizeOf(poetry);
 
@@ -188,11 +188,11 @@ function PoemCard({
         <span className="nastaliq pt-1 text-center !text-[0.9rem] leading-[2.2] text-[var(--muted)]">{POET}</span>
         <div className="flex items-center justify-self-end">
           {[
-            { label: 'تصویر بنائیں', onClick: onImage, icon: <ImageIcon size={17} />, active: false },
-            { label: 'شیئر کریں', onClick: onShare, icon: <ShareIcon size={17} />, active: false },
+            { label: 'تصویر بنائیں', onClick: () => onImage(poetry), icon: <ImageIcon size={17} />, active: false },
+            { label: 'شیئر کریں', onClick: () => onShare(poetry), icon: <ShareIcon size={17} />, active: false },
             {
               label: copied ? 'نقل ہو گئی' : 'نقل کریں',
-              onClick: onCopy,
+              onClick: () => onCopy(poetry),
               icon: copied ? <CheckIcon size={17} strokeWidth={2.2} /> : <CopyIcon size={17} />,
               active: copied,
             },
@@ -214,7 +214,7 @@ function PoemCard({
       </footer>
     </article>
   );
-}
+});
 
 /* ───────────────────────── Main ───────────────────────── */
 
@@ -284,11 +284,10 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
     if (trackRef.current) trackRef.current.style.scrollSnapType = '';
   }, []);
 
-  const offsetTo = (track: HTMLElement, slide: HTMLElement) => {
-    const t = track.getBoundingClientRect();
-    const s = slide.getBoundingClientRect();
-    return s.left + s.width / 2 - (t.left + t.width / 2);
-  };
+  // Distance from the middle of the track to the middle of a slide, from
+  // layout numbers only (unaffected by the slides' own scaling).
+  const offsetTo = (track: HTMLElement, slide: HTMLElement) =>
+    slide.offsetLeft + slide.offsetWidth / 2 - (track.scrollLeft + track.clientWidth / 2);
 
   const goTo = useCallback(
     (index: number, behavior: 'smooth' | 'auto' = 'smooth') => {
@@ -386,18 +385,17 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         updateSlides();
-        const t = track.getBoundingClientRect();
-        const mid = t.left + t.width / 2;
+        const mid = track.scrollLeft + track.clientWidth / 2;
         let best = -1;
         let bestDist = Infinity;
-        slideEls().forEach((el, i) => {
-          const r = el.getBoundingClientRect();
-          const d = Math.abs(r.left + r.width / 2 - mid);
+        for (let i = 0; i < track.children.length; i++) {
+          const el = track.children[i] as HTMLElement;
+          const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
           if (d < bestDist) {
             bestDist = d;
             best = i;
           }
-        });
+        }
         const item = listRef.current[best];
         if (item) setActiveId((prev) => (prev === item.id ? prev : item.id));
       });
@@ -638,6 +636,13 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
     </div>
   );
 
+  // Stable handlers, so the cards (memoised) don't re-render whenever the
+  // centred poem changes while sliding.
+  const handlersRef = useRef({ copy: handleCopy, share: handleShare });
+  handlersRef.current = { copy: handleCopy, share: handleShare };
+  const onCopyStable = useCallback((p: Poetry) => handlersRef.current.copy(p), []);
+  const onShareStable = useCallback((p: Poetry) => handlersRef.current.share(p), []);
+
   const canPrev = currentIndex > 0;
   const canNext = currentIndex < filteredData.length - 1;
   const navButton = (which: 'prev' | 'next') => {
@@ -818,9 +823,9 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
                   <PoemCard
                     poetry={poetry}
                     copied={flash?.id === poetry.id}
-                    onCopy={() => handleCopy(poetry)}
-                    onShare={() => handleShare(poetry)}
-                    onImage={() => setImagePoem(poetry)}
+                    onCopy={onCopyStable}
+                    onShare={onShareStable}
+                    onImage={setImagePoem}
                   />
                   {flash?.id === poetry.id && (
                     <span
