@@ -114,13 +114,15 @@ body {
   display: none;
 }
 .poem-slide {
-  transition:
-    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  /* --p (0 = centred, 1 = a card away) is set from the scroll position, so
+     the rise/fall follows the slide's movement instead of switching at once. */
+  --p: 1;
+  transform: translateY(calc(var(--p) * 0.9rem)) scale(calc(1 - var(--p) * 0.1));
+  opacity: calc(1 - var(--p) * 0.6);
+  will-change: transform, opacity;
 }
-.poem-slide:not([data-active='true']) {
-  transform: scale(0.9);
-  opacity: 0.4;
+.poem-slide[data-active='true'] {
+  --p: 0;
 }
 
 /* Soft fade at the top/bottom of a scrolling poem */
