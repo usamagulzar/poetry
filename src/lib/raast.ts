@@ -5,12 +5,7 @@
 
 export const CHAI_IBAN = 'PK06TMFB0000000076873699';
 
-export const CHAI_MENU = [
-  { amount: 100, label: 'چائے', note: 'گزارہ ہو جائے' },
-  { amount: 200, label: 'خاص چائے', note: 'ملائی بھی، ادرک بھی' },
-  { amount: 350, label: 'چائے اور سموسہ', note: 'پکّا جوڑ' },
-  { amount: 500, label: 'رت جگا', note: 'ایک اور بگ والی راتیں' },
-] as const;
+export const CHAI_AMOUNTS = [100, 200, 500] as const;
 
 export function normalizeAmount(v: string): string | null {
   const s = v.replace(/,/g, '').trim();
