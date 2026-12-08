@@ -658,7 +658,7 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
                         : 'bg-[var(--foreground)]/[0.04] text-[var(--muted)]'
                     } ${count === 0 ? 'opacity-40' : ''}`}
                   >
-                    <span className="nastaliq relative top-[0.2em] text-[1.3em] leading-none">{toUrduDigits(count)}</span>
+                    <span className="nastaliq relative top-[0.14em] text-[1.3em] leading-none">{toUrduDigits(count)}</span>
                   </span>
                 </button>
               );
@@ -734,7 +734,7 @@ export default function PoetryFilter({ data, tags, initialId }: Props) {
                   }`}
                 >
                   <span className="nastaliq text-[0.92rem] leading-[2.4]">{label}</span>
-                  <span className={`nastaliq relative top-[3px] text-[1.05rem] leading-none ${isActive ? 'opacity-70' : 'text-[var(--muted)]'}`}>
+                  <span className={`nastaliq relative top-[1px] text-[1.05rem] leading-none ${isActive ? 'opacity-70' : 'text-[var(--muted)]'}`}>
                     {toUrduDigits(countFor(key))}
                   </span>
                 </button>

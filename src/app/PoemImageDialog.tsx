@@ -217,7 +217,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
               type="button"
               onClick={() => pickMode(id)}
               aria-pressed={mode === id}
-              className={`nastaliq rounded-full px-4 pt-1 text-[0.85rem] leading-[2.1] transition-colors ${
+              className={`nastaliq rounded-full px-4 pt-0.5 text-[0.85rem] leading-[2.1] transition-colors ${
                 mode === id ? 'bg-[var(--foreground)] text-[var(--background)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
               }`}
             >
@@ -314,7 +314,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
           type="button"
           onClick={() => setStep('design')}
           disabled={nothingPicked}
-          className="nastaliq flex-1 rounded-full bg-[var(--primary)] pt-1 text-[1rem] leading-[2.4] text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:text-[#121212]"
+          className="nastaliq flex-1 rounded-full bg-[var(--primary)] pt-0.5 text-[1rem] leading-[2.4] text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:text-[#121212]"
         >
           {nothingPicked ? 'کم از کم ایک حصہ منتخب کریں' : 'آگے بڑھیں'}
         </button>
@@ -384,7 +384,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
                     onClick={() => pickMode(id)}
                     aria-pressed={mode === id}
                     disabled={id === 'parts' && parts.length < 2}
-                    className={`nastaliq rounded-full pt-1 text-[0.85rem] leading-[2.1] transition-colors disabled:opacity-40 ${
+                    className={`nastaliq rounded-full pt-0.5 text-[0.85rem] leading-[2.1] transition-colors disabled:opacity-40 ${
                       mode === id ? 'bg-[var(--foreground)] text-[var(--background)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
                     }`}
                   >
@@ -449,7 +449,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
                     type="button"
                     onClick={() => setChosenSize(s)}
                     aria-pressed={s.id === size.id}
-                    className={`nastaliq rounded-full pt-1 text-[0.85rem] leading-[2.1] transition-colors ${
+                    className={`nastaliq rounded-full pt-0.5 text-[0.85rem] leading-[2.1] transition-colors ${
                       s.id === size.id ? 'bg-[var(--foreground)] text-[var(--background)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
                     }`}
                   >
@@ -473,7 +473,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
               type="button"
               onClick={download}
               disabled={!family || busy || nothingPicked}
-              className="nastaliq flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--primary)] pt-1 text-[1rem] leading-[2.4] text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:text-[#121212]"
+              className="nastaliq flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--primary)] pt-0.5 text-[1rem] leading-[2.4] text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:text-[#121212]"
             >
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M5 19h14" />
@@ -485,7 +485,7 @@ export default function PoemImageDialog({ poem, fileName, onClose }: Props) {
                 type="button"
                 onClick={share}
                 disabled={!family || busy || nothingPicked}
-                className="nastaliq rounded-full border border-[var(--border)] px-5 pt-1 text-[1rem] leading-[2.4] text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 disabled:opacity-50"
+                className="nastaliq rounded-full border border-[var(--border)] px-5 pt-0.5 text-[1rem] leading-[2.4] text-[var(--foreground)] transition-colors hover:border-[var(--primary)]/50 disabled:opacity-50"
               >
                 شیئر
               </button>
