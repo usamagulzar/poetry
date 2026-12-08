@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * One-time migration: give every poem in the live D1 database a link (slug)
- * made from its first line in Roman Urdu.
+ * Optional: the site already does this by itself on its first database call
+ * (see ensureSlugColumn in src/lib/d1.ts). Use this to do it by hand / preview it.
+ *
+ * Gives every poem in the live D1 database a link (slug) made from its first
+ * line in Roman Urdu.
  *
  *   node scripts/add-slugs.mjs            -> dry run, shows what WOULD change
  *   node scripts/add-slugs.mjs --apply    -> adds the column and writes the slugs
